@@ -146,7 +146,7 @@ S=Object.assign({name:'',staff:null,machines:null,forms:null,workStart:null,brea
   jobs:[],unsent:[],att:{},maint:[],weights:[],photos:[],packs:[]},S||{});
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{});}catch(e){}
 if(!S.born){S.born=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
-const SHARED_KEYS=['paperLocs','staff','machines','preProcs','hariParts','hariMethods','profiles','cartons','forms','photo','places','defectUrl','packSpecs','packOpt','kaizenDone','kaizenGoal'];
+const SHARED_KEYS=['paperLocs','staff','machines','preProcs','hariParts','hariMethods','profiles','cartons','forms','photo','places','defectUrl','packSpecs','packOpt','kaizenDone','kaizenGoal','aliases'];
 let CONF={},confState='loading',ADMIN=null,ART=null,REAL_ADMIN=false;
 const has=v=>v!==null&&v!==undefined;
 const cfg=k=>{if(SHARED_KEYS.includes(k)){if(ADMIN&&has(S[k]))return S[k];if(has(CONF[k]))return CONF[k];}return has(S[k])?S[k]:BUILTIN[k];};
@@ -266,7 +266,7 @@ async function getJ(n){const r=await fetch(n,{cache:'no-store'});if(!r.ok)throw 
   let c='';try{c=localStorage.getItem(CODEKEY)||'';}catch(e){}if(!c)throw 'locked';try{return await decJ(d,c);}catch(e){throw 'locked';}}
 async function loadAll(){LOCKED=false;KEYS=await getKeys();await ensureDK();
   await Promise.all([
-    getJ('config.json').then(d=>{CONF=d||{};confState='ok';}).catch(e=>{if(e==='locked')LOCKED=true;confState='none';}),
+    getJ('config.json').then(d=>{CONF=d||{};confState='ok';applyAliases();}).catch(e=>{if(e==='locked')LOCKED=true;confState='none';}),
     getJ('board.json').then(d=>{BOARD=Object.assign(BOARD,d);}).catch(e=>{if(e==='locked')LOCKED=true;}),
     getJ('cases.json').then(d=>{DATA=d;dataState='ok';}).catch(e=>{if(e==='locked')LOCKED=true;dataState='ng';}),
     getJ('paper.json').then(d=>{PAPER=d||PAPER;}).catch(()=>{})]);
@@ -431,7 +431,7 @@ const V={}, B={};
 
 /* ----- ホーム ----- */
 const ROLES={'':'すべて使う','att':'勤怠専用（入口に置く端末）','work':'作業用（出退勤を出さない）'};
-const APP_VER='11/29 23:40';   // 画面の一番下に表示（どの版で開いているか確認用）
+const APP_VER='11/29 23:55';   // 画面の一番下に表示（どの版で開いているか確認用）
 const role=()=>S.role!==undefined&&S.role!==null?S.role:(REAL_ADMIN?'':'work');   // スタッフの端末は、決めていなければ「作業用」
 function roleFoot(){return `<p class="note" style="margin:4px 0 0;text-align:center;font-size:11px">アプリの版：${APP_VER}</p><p class="note" style="margin-top:6px;text-align:center"><a href="#" id="roleBtn" style="color:inherit">この端末の役割：${esc(ROLES[role()]||ROLES[''])} ▸</a></p>`;}
 function roleSheet(){const m=sheet(`<h2 style="margin-top:0">この端末の役割</h2><p class="note">端末ごとに決めます。まちがって押すのを防ぐための設定です。</p>
@@ -814,6 +814,10 @@ function attRec(P,d,a){const awayMin=r1((a.aways||[]).reduce((s,x)=>s+((x[1]||a.
   return queue({QQKIND:'勤怠',QQDATE:d,QQWORKERS:P,QQNUM:1,QQSTART:hm(a.in),QQEND:hm(a.out),QQWORK:r1(attCalc(a,P)),QQPAUSE:awayMin,
     QQADJ:(a.aways||[]).map(x=>`${hm(x[0])}-${hm(x[1]||a.out)}`).join('・'),QQPART:`${prof(P).type} ${prof(P).start}-${prof(P).end}`,
     QQMEMO:[a.early?'始業前から勤務':'',a.note||'',a.out>pe+60000?'所定外 '+Math.round((a.out-pe)/60000)+'分':''].filter(Boolean).join('・')});}
+function aliasOf(n){const A=cfg('aliases')||{};let x=n,i=0;while(A[x]&&i++<9)x=A[x];return x;}
+function applyAliases(){const A=cfg('aliases')||{};if(!Object.keys(A).length||!S.jobs)return;let ch=false;
+  S.jobs.forEach(j=>{['workers','workers0','kakeOut','kake'].forEach(k=>{if(Array.isArray(j[k])){const v=j[k].map(aliasOf);if(v.join()!==j[k].join()){j[k]=[...new Set(v)];ch=true;}}});(j.wlog||[]).forEach(w=>{const v=w.w.map(aliasOf);if(v.join()!==w.w.join()){w.w=v;ch=true;}});});
+  if(S.att){Object.keys(S.att).forEach(n=>{const a=aliasOf(n);if(a!==n){S.att[a]=Object.assign({},S.att[n],S.att[a]||{});delete S.att[n];ch=true;}});}if(ch)save();}
 function prof(n){const base={type:'正社員',start:'08:30',end:'17:30',breaks:['12:00-13:00']};return Object.assign(base,(cfg('profiles')||{})[n]||{});}
 function attDay(name,d){S.att[name]=S.att[name]||{};return S.att[name][d];}
 function attCalc(a,P){ // 勤務分（その人の始業・休憩で計算）
@@ -1345,13 +1349,14 @@ V.adminfeed=()=>{if(!ADMIN){view='home';return V.home();}
      ${items.slice(0,150).map(card).join('')||(A.st==='ok'?'<p class="note">ありません。</p>':'')}`}</div>`;};
 B.adminfeed=()=>{document.querySelectorAll('[data-afk]').forEach(c=>c.onclick=()=>{ui.afk=c.dataset.afk;render();});document.querySelectorAll('[data-aft]').forEach(c=>c.onclick=()=>{ui.aft=c.dataset.aft;render();});
   const f=$('#afDash');if(f&&ui.af&&ui.af.d)f.srcdoc=ui.af.d.dash;const qi=$('#afQ');if(qi)qi.oninput=()=>{ui.afq=qi.value;const p=qi.selectionStart;render();const n=$('#afQ');if(n){n.focus();n.setSelectionRange(p,p);}};};
+const mvBtns=(k,i)=>`<button class="btn sm" data-mv="${k}:${i}:-1" ${i?'':'disabled style="opacity:.3"'}>↑</button><button class="btn sm" data-mv="${k}:${i}:1" ${i<cfg(k).length-1?'':'disabled style="opacity:.3"'}>↓</button>`;
 V.settings=()=>{if(!ADMIN){view='home';return V.home();}const t=ui.tab||'staff';const tabs=[['staff','名前'],['proc','工程'],['mc','機械'],['ct','カートン'],['send','送信先'],['case','案件']];
- const lst=(k,label)=>`<div class="card"><h2>${label}</h2>${cfg(k).map((n,i)=>`<div class="li"><span class="t">${esc(n)}</span><button class="x" data-del="${k}:${i}">×</button></div>`).join('')||'<p class="note">まだありません。</p>'}
+ const lst=(k,label)=>`<div class="card"><h2>${label}</h2>${cfg(k).map((n,i)=>`<div class="li"><span class="t">${esc(n)}</span>${mvBtns(k,i)}<button class="btn sm" data-ren="${k}:${i}">✎</button><button class="x" data-del="${k}:${i}">×</button></div>`).join('')||'<p class="note">まだありません。</p>'}
    <div class="addrow"><input id="add_${k}" placeholder="追加する${label}"><button class="btn fill sm" data-add="${k}">追加</button></div></div>`;
  const fOK=cfg('forms')&&cfg('forms').includes('QQKIND')&&cfg('forms').includes('QQBODY');
  let body='';
  if(t==='staff'){const e=ui.edit;const pf=e?prof(e):null;
-  body=`<div class="card"><h2>名前・勤務時間</h2>${cfg('staff').map((n,i)=>`<div class="li"><span class="t" data-edit="${esc(n)}" style="cursor:pointer"><b>${esc(n)}</b> <span class="note">${esc(prof(n).type)} ${esc(prof(n).start)}〜${esc(prof(n).end)} ✎</span></span><button class="x" data-del="staff:${i}">×</button></div>
+  body=`<div class="card"><h2>名前・勤務時間</h2>${cfg('staff').map((n,i)=>`<div class="li"><span class="t" data-edit="${esc(n)}" style="cursor:pointer"><b>${esc(n)}</b> <span class="note">${esc(prof(n).type)} ${esc(prof(n).start)}〜${esc(prof(n).end)} ✎</span></span>${mvBtns('staff',i)}<button class="btn sm" data-ren="staff:${i}">✎</button><button class="x" data-del="staff:${i}">×</button></div>
    ${e===n?`<div style="background:var(--main2);border-radius:16px;padding:12px;margin-bottom:8px">
     <div class="note">区分</div><div class="chips c2">${['正社員','パート'].map(x=>`<div class="chip ${pf.type===x?'on':''}" data-pt="${x}">${x}</div>`).join('')}</div>
     <div class="note" style="margin-top:8px">始業</div><div class="chips c4">${['08:00','08:30','09:00','09:30','10:00','13:00'].map(x=>`<div class="chip ${pf.start===x?'on':''}" data-ps="${x}">${x}</div>`).join('')}</div>
@@ -1407,7 +1412,15 @@ B.settings=()=>{const after=()=>{save();render();};bindAdminCard();
       a[i]=v;S.paperLocs=a;S.paperLocMap=Object.assign({},S.paperLocMap||{},{[old]:v});save();m.remove();
       const rec=queue({QQKIND:'紙',QQDATE:ymd(Date.now()),QQPART:`${old}｜｜${v}`,QQWORKERS:S.lastWho||'社長',QQGOOD:'0',QQMEMO:'置き場名変更・'+old+'→'+v});
       await publishConf();render();sendSheet(rec,`「${old}」を「${v}」に変えました（台帳にも反映するため送ってね）`);};});
-  $$('[data-add]').forEach(el=>el.onclick=()=>{const k=el.dataset.add,v=$('#add_'+k).value.trim();if(!v)return;const a=cfg(k).slice();if(a.includes(v)){toast('すでにあります');return;}a.push(v);S[k]=a;after();});
+  $$('[data-add]').forEach(el=>el.onclick=()=>{const k=el.dataset.add,v=$('#add_'+k).value.replace(/[\s　]+/g,'');if(!v)return;const a=cfg(k).slice();if(a.includes(v)){toast('すでにあります');return;}a.push(v);S[k]=a;after();});
+  $$('[data-mv]').forEach(el=>el.onclick=()=>{const [k,i,d]=el.dataset.mv.split(':');const a=cfg(k).slice(),x=+i,y=x+(+d);if(y<0||y>=a.length)return;[a[x],a[y]]=[a[y],a[x]];S[k]=a;after();});
+  $$('[data-ren]').forEach(el=>el.onclick=()=>{const [k,i]=el.dataset.ren.split(':');const a=cfg(k).slice(),old=a[+i];
+    const m=sheet(`<h2 style="margin:0 0 6px">名前を変える</h2><p class="note" style="margin:0 0 8px">「${esc(old)}」の新しい名前。${k==='staff'?'これまでの記録や集計も新しい名前にまとめます（勤務時間の設定も引き継ぎます）。':'これまでの記録の集計も新しい名前にまとめます。'}</p><input id="rnV" value="${esc(old)}"><p class="note">空白は自動で詰めます（例：中野まき）。</p><button class="btn fill big block" id="rnOk" style="margin-top:10px">変える</button><button class="btn block" id="rnNo">やめる</button>`);
+    const inp=m.querySelector('#rnV');setTimeout(()=>{inp.focus();inp.select();},50);m.querySelector('#rnNo').onclick=()=>m.remove();
+    m.querySelector('#rnOk').onclick=()=>{const v=inp.value.replace(/[\s　]+/g,'');if(!v||v===old){m.remove();return;}if(a.includes(v)){toast('同じ名前がすでにあります');return;}
+      a[+i]=v;S[k]=a;const A=Object.assign({},cfg('aliases')||{});Object.keys(A).forEach(x=>{if(A[x]===old)A[x]=v;});delete A[v];A[old]=v;S.aliases=A;
+      if(k==='staff'){const P=Object.assign({},cfg('profiles')||{});if(P[old]){P[v]=P[old];delete P[old];S.profiles=P;}if(ui.edit===old)ui.edit=v;}
+      m.remove();after();toast('変えました。「全員に反映」で全員に届きます');};});
   $$('[data-del]').forEach(el=>el.onclick=()=>{const [k,i]=el.dataset.del.split(':');const a=cfg(k).slice();confirmSheet(`「${a[i]}」を消しますか？`,'消す',()=>{a.splice(+i,1);S[k]=a;after();});});
   $$('[data-ws]').forEach(el=>el.onclick=()=>{S.workStart=el.dataset.ws;after();});
   $$('[data-edit]').forEach(el=>el.onclick=()=>{ui.edit=ui.edit===el.dataset.edit?'':el.dataset.edit;render();});
