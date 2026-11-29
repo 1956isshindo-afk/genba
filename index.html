@@ -154,6 +154,8 @@ const dirtyKeys=()=>SHARED_KEYS.filter(k=>has(S[k])&&JSON.stringify(S[k])!==JSON
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){toast('この端末に保存できませんでした');}pushLive();}
 async function publishConf(pc){if(pc){pc.disabled=true;pc.textContent='反映中…';}else toast('全員に反映しています…');
     const next=Object.assign({},CONF);SHARED_KEYS.forEach(k=>{if(has(S[k]))next[k]=S[k];});const d=new Date();next.updated=`${ymd(d.getTime())} ${hm(d.getTime())}`;
+    if(ghTok()&&KEYS){try{const body=dkStored()?await enc2(next):next;await ghPut('config.json',JSON.stringify(body,null,1),'設定を全員に反映');CONF=next;SHARED_KEYS.forEach(k=>S[k]=null);save();render();toast('全員に反映しました（1〜2分で各端末へ）');return true;}
+      catch(e){if(pc){pc.disabled=false;pc.textContent='全員に反映する';}toast(admErr(e));return false;}}
     try{if(!ART)throw {code:'not_granted'};let code='';try{code=localStorage.getItem(CODEKEY)||'';}catch(e){}if(ENCRYPTED&&!code)throw {code:'no_code'};let body=next;if(ENCRYPTED){try{body=await encJ(next,code);if(!body||!body.enc||!body.ct)throw 0;}catch(x){throw {code:'enc_failed'};}}
       await ART.publish({'config.json':{content:JSON.stringify(body,null,1),contentType:'application/json'}});
       CONF=next;SHARED_KEYS.forEach(k=>S[k]=null);save();render();toast('全員に反映しました');return true;}
@@ -183,10 +185,81 @@ async function kdf(code,salt){const k=await crypto.subtle.importKey('raw',new Te
 async function decJ(o,code){const key=await kdf(code,ub64(o.salt));const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:ub64(o.iv)},key,ub64(o.ct));return JSON.parse(new TextDecoder().decode(pt));}
 async function encJ(obj,code){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));const key=await kdf(code,salt);
   const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(obj)));return {enc:1,salt:b64(salt),iv:b64(iv),ct:b64(ct)};}
+// ===== カギのカギ方式（v2）と管理者モード =====
+const DKKEY='isshindo_dk',ADMKEY='isshindo_adm',GHKEY='isshindo_gh',GHREPO='1956isshindo-afk/genba';
+let KEYS=null;
+const OAEP={name:'RSA-OAEP',hash:'SHA-256'};
+async function getKeys(){try{const r=await fetch('keys.json',{cache:'no-store'});if(!r.ok)return null;return await r.json();}catch(e){return null;}}
+function dkStored(){try{const o=JSON.parse(localStorage.getItem(DKKEY)||'null');return o&&KEYS&&o.kid===KEYS.kid?o:null;}catch(e){return null;}}
+async function unwrapWith(code,w){const kek=await kdf(code,ub64(w.salt));return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:ub64(w.iv)},kek,ub64(w.ct)));}
+async function wrapWith(code,raw){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));const kek=await kdf(code,salt);return {salt:b64(salt),iv:b64(iv),ct:b64(await crypto.subtle.encrypt({name:'AES-GCM',iv},kek,raw))};}
+async function ensureDK(){if(!KEYS||dkStored())return;let c='';try{c=localStorage.getItem(CODEKEY)||'';}catch(e){}if(!c)return;
+  try{const dk=await unwrapWith(c,KEYS.staff);localStorage.setItem(DKKEY,JSON.stringify({kid:KEYS.kid,dk:b64(dk)}));}catch(e){}}
+async function aesOf(b){return crypto.subtle.importKey('raw',ub64(b),'AES-GCM',false,['encrypt','decrypt']);}
+async function dec2(o,dkb){const st=dkb?{dk:dkb}:dkStored();if(!st)throw 'locked';const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:ub64(o.iv)},await aesOf(st.dk),ub64(o.ct));return JSON.parse(new TextDecoder().decode(pt));}
+async function enc2(obj,dkb,kid){const st=dkb?{dk:dkb}:dkStored();const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},await aesOf(st.dk),new TextEncoder().encode(JSON.stringify(obj)));return {enc:2,kid:kid||KEYS.kid,iv:b64(iv),ct:b64(ct)};}
+function admOk(){try{return !!localStorage.getItem(ADMKEY);}catch(e){return false;}}
+function ghTok(){try{return localStorage.getItem(GHKEY)||'';}catch(e){return '';}}
+async function ghPut(path,text,msg){const t=ghTok();if(!t)throw {code:'no_token'};const H={Authorization:'Bearer '+t,Accept:'application/vnd.github+json'};
+  const u=`https://api.github.com/repos/${GHREPO}/contents/${path}`;let sha;const g=await fetch(u+'?ref=main',{headers:H,cache:'no-store'});if(g.ok)sha=(await g.json()).sha;else if(g.status===401||g.status===403)throw {code:'bad_token'};
+  const r=await fetch(u,{method:'PUT',headers:H,body:JSON.stringify({message:msg||('アプリから更新 '+path),content:btoa(unescape(encodeURIComponent(text))),sha,branch:'main'})});
+  if(!r.ok)throw {code:r.status===401||r.status===403?'bad_token':'gh_'+r.status};}
+async function admPriv(){const o=JSON.parse(localStorage.getItem(ADMKEY));return crypto.subtle.importKey('pkcs8',ub64(o.priv),OAEP,false,['decrypt']);}
+async function dec3(o){const k=new Uint8Array(await crypto.subtle.decrypt(OAEP,await admPriv(),ub64(o.wk)));const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:ub64(o.iv)},await crypto.subtle.importKey('raw',k,'AES-GCM',false,['decrypt']),ub64(o.ct));return JSON.parse(new TextDecoder().decode(pt));}
+function admErr(e){const c=e&&e.code;return c==='no_token'?'GitHubのカギが入っていません。設定の「管理者」から入れてください。':c==='bad_token'?'GitHubのカギが違うか、期限が切れています。新しいカギを入れてください。':'通信エラーです（'+(c||e)+'）。少し待ってからもう一度。';}
+function adminLoginSheet(){const setup=!(KEYS&&KEYS.admin);
+  const m=sheet(`<h2 style="margin-top:0">${setup?'管理者の初期設定':'管理者としてログイン'}</h2>
+   ${setup?`<p class="note">最初の1回だけです。GitHubの書き込み用のカギと、新しく決める管理者パスワードを入れてください。</p>
+     <label class="f">GitHubのカギ</label><input id="agTok" type="password" autocomplete="off" placeholder="github_pat_…" value="${esc(ghTok())}">`:`<p class="note">管理者パスワードを入れてください。この端末だけが管理者になります。</p>`}
+   <label class="f">管理者パスワード</label><input id="agPw" type="password" autocomplete="new-password">
+   ${setup?`<label class="f">もう一度</label><input id="agPw2" type="password" autocomplete="new-password">`:''}
+   <button class="btn fill big block" id="agOk" style="margin-top:10px">${setup?'設定する':'ログイン'}</button><button class="btn block" id="agNo">やめる</button>`);
+  m.querySelector('#agNo').onclick=()=>m.remove();
+  m.querySelector('#agOk').onclick=async()=>{const pw=m.querySelector('#agPw').value;if(pw.length<6){toast('パスワードは6文字以上に');return;}const ok=m.querySelector('#agOk');ok.disabled=true;ok.textContent='処理中…';
+    try{if(setup){if(pw!==m.querySelector('#agPw2').value)throw {msg:'2回の入力が違います'};const tok=m.querySelector('#agTok').value.trim();if(!tok)throw {msg:'GitHubのカギを入れてください'};localStorage.setItem(GHKEY,tok);
+        if(!KEYS)throw {msg:'カギの情報が読めません。少し待って開き直してください'};
+        const kp=await crypto.subtle.generateKey(Object.assign({modulusLength:2048,publicExponent:new Uint8Array([1,0,1])},OAEP),true,['encrypt','decrypt']);
+        const priv=new Uint8Array(await crypto.subtle.exportKey('pkcs8',kp.privateKey)),pub=new Uint8Array(await crypto.subtle.exportKey('spki',kp.publicKey));
+        const nk=Object.assign({},KEYS,{adminPub:b64(pub),admin:await wrapWith(pw,priv)});await ghPut('keys.json',JSON.stringify(nk),'管理者の初期設定');KEYS=nk;localStorage.setItem(ADMKEY,JSON.stringify({priv:b64(priv)}));}
+      else{const priv=await unwrapWith(pw,KEYS.admin).catch(()=>{throw {msg:'管理者パスワードが違います'};});localStorage.setItem(ADMKEY,JSON.stringify({priv:b64(priv)}));}
+      ADMIN=true;REAL_ADMIN=true;S.role='';save();m.remove();view='settings';render();toast('管理者になりました');}
+    catch(e){ok.disabled=false;ok.textContent=setup?'設定する':'ログイン';toast(e&&e.msg||admErr(e));}};}
+async function rotateCode(nc){if(!KEYS||!KEYS.pipePub)throw {msg:'カギの情報が読めません'};const dk=crypto.getRandomValues(new Uint8Array(32)),dkb=b64(dk),kid=(KEYS.kid||1)+1;
+  const files={};for(const n of ['config.json','cases.json','board.json','paper.json']){try{files[n]=await getJ(n);}catch(e){}}
+  if(n0(files['config.json']))files['config.json']=CONF;
+  const pk=await crypto.subtle.importKey('spki',ub64(KEYS.pipePub),OAEP,false,['encrypt']);
+  const nk=Object.assign({},KEYS,{kid,staff:await wrapWith(nc,dk),pipeDK:b64(new Uint8Array(await crypto.subtle.encrypt(OAEP,pk,dk)))});
+  for(const n in files){if(files[n])await ghPut(n,JSON.stringify(await enc2(files[n],dkb,kid)),'合言葉の変更：'+n);}
+  await ghPut('keys.json',JSON.stringify(nk),'合言葉の変更');KEYS=nk;localStorage.setItem(DKKEY,JSON.stringify({kid,dk:dkb}));localStorage.setItem(CODEKEY,nc);}
+function n0(x){return !x;}
+function adminCard(){let c='';try{c=localStorage.getItem(CODEKEY)||'';}catch(e){}
+  return `<div class="card"><h2>管理者</h2>
+   <button class="btn fill block" id="afOpen" style="margin-bottom:8px">みんなの提案・報告を見る（名前つき）</button>
+   <div class="li"><span class="t">今の合言葉：<b id="cdShow">●●●●</b></span><button class="btn sm" id="cdEye">表示</button></div>
+   <button class="btn block" id="cdChg" style="margin-top:6px">合言葉を変える（全員に反映）</button>
+   <p class="note">人が辞めたときなどに。変えると、古い合言葉の端末は次に開いたとき新しい合言葉を聞かれます。</p>
+   <div class="li"><span class="t">GitHubのカギ：${ghTok()?'入っています':'<b style="color:#b3261e">未設定</b>'}</span><button class="btn sm" id="ghSet">${ghTok()?'入れ直す':'入れる'}</button></div>
+   <div class="li"><span class="t">管理者パスワード：${KEYS&&KEYS.admin?'設定済み':'<b style="color:#b3261e">未設定</b>'}</span><button class="btn sm" id="apChg">${KEYS&&KEYS.admin?'変える':'設定する'}</button></div>
+   <button class="btn block" id="apOut" style="margin-top:8px">この端末の管理者をやめる</button>
+</div>`;}
+function bindAdminCard(){const q=s=>document.querySelector(s);if(!q('#afOpen'))return;
+  q('#afOpen').onclick=()=>{ui.af=null;view='adminfeed';render();};
+  q('#cdEye').onclick=()=>{let c='';try{c=localStorage.getItem(CODEKEY)||'';}catch(e){}const s=q('#cdShow');s.textContent=s.textContent==='●●●●'?(c||'（この端末に保存なし）'):'●●●●';};
+  q('#ghSet').onclick=()=>{const m=sheet(`<h2 style="margin-top:0">GitHubのカギ</h2><p class="note">「全員に反映」と合言葉の変更に使います。この端末の中だけに保存されます。</p><input id="ghT" type="password" autocomplete="off" placeholder="github_pat_…"><button class="btn fill big block" id="ghOk" style="margin-top:10px">保存</button><button class="btn block" id="ghNo">やめる</button>`);
+    m.querySelector('#ghNo').onclick=()=>m.remove();m.querySelector('#ghOk').onclick=()=>{const v=m.querySelector('#ghT').value.trim();if(!v)return;localStorage.setItem(GHKEY,v);m.remove();render();toast('保存しました');};};
+  q('#apChg').onclick=()=>{if(!(KEYS&&KEYS.admin)){adminLoginSheet();return;}const m=sheet(`<h2 style="margin-top:0">管理者パスワードを変える</h2><label class="f">新しいパスワード</label><input id="np1" type="password" autocomplete="new-password"><label class="f">もう一度</label><input id="np2" type="password" autocomplete="new-password"><button class="btn fill big block" id="npOk" style="margin-top:10px">変える</button><button class="btn block" id="npNo">やめる</button>`);
+    m.querySelector('#npNo').onclick=()=>m.remove();m.querySelector('#npOk').onclick=async()=>{const a=m.querySelector('#np1').value;if(a.length<6||a!==m.querySelector('#np2').value){toast('6文字以上・2回同じに');return;}
+      try{const o=JSON.parse(localStorage.getItem(ADMKEY));const nk=Object.assign({},KEYS,{admin:await wrapWith(a,ub64(o.priv))});await ghPut('keys.json',JSON.stringify(nk),'管理者パスワードの変更');KEYS=nk;m.remove();toast('変えました');}catch(e){toast(admErr(e));}};};
+  q('#apOut').onclick=()=>{localStorage.removeItem(ADMKEY);ADMIN=false;REAL_ADMIN=false;view='home';render();toast('管理者をやめました');};
+  q('#cdChg').onclick=()=>{const m=sheet(`<h2 style="margin-top:0">合言葉を変える</h2><p class="note">全員の端末で新しい合言葉が必要になります（次に開いたとき）。決めたら現場に伝えてください。</p><label class="f">新しい合言葉</label><input id="nc1" autocomplete="off" autocapitalize="off" placeholder="例：abcd-efgh-jkmn"><label class="f">もう一度</label><input id="nc2" autocomplete="off" autocapitalize="off"><button class="btn fill big block" id="ncOk" style="margin-top:10px">変えて全員に反映</button><button class="btn block" id="ncNo">やめる</button>`);
+    m.querySelector('#ncNo').onclick=()=>m.remove();m.querySelector('#ncOk').onclick=async()=>{const a=m.querySelector('#nc1').value.trim();if(normCode(a).length<8||normCode(a)!==normCode(m.querySelector('#nc2').value)){toast('8文字以上・2回同じに');return;}
+      const b=m.querySelector('#ncOk');b.disabled=true;b.textContent='反映中…（1分ほど）';try{await rotateCode(a);m.remove();sheet(`<h2 style="margin-top:0">合言葉を変えました</h2><p>新しい合言葉：<b>${esc(a)}</b></p><p class="note">1〜2分で全員の端末に反映されます。現場に伝えてください。</p><button class="btn fill block" onclick="this.closest('.modal').remove()">OK</button>`);}catch(e){b.disabled=false;b.textContent='変えて全員に反映';toast(e&&e.msg||admErr(e));}};};}
+
 let ENCRYPTED=false;
-async function getJ(n){const r=await fetch(n,{cache:'no-store'});if(!r.ok)throw 'nf';const d=await r.json();if(!d||!d.enc)return d;ENCRYPTED=true;
+async function getJ(n){const r=await fetch(n,{cache:'no-store'});if(!r.ok)throw 'nf';const d=await r.json();if(!d||!d.enc)return d;ENCRYPTED=true;if(d.enc===2){try{return await dec2(d);}catch(e){throw 'locked';}}
   let c='';try{c=localStorage.getItem(CODEKEY)||'';}catch(e){}if(!c)throw 'locked';try{return await decJ(d,c);}catch(e){throw 'locked';}}
-async function loadAll(){LOCKED=false;
+async function loadAll(){LOCKED=false;KEYS=await getKeys();await ensureDK();
   await Promise.all([
     getJ('config.json').then(d=>{CONF=d||{};confState='ok';}).catch(e=>{if(e==='locked')LOCKED=true;confState='none';}),
     getJ('board.json').then(d=>{BOARD=Object.assign(BOARD,d);}).catch(e=>{if(e==='locked')LOCKED=true;}),
@@ -196,7 +269,7 @@ async function loadAll(){LOCKED=false;
     ['jobs','unsent','sentLog','doneLog','maint','photos','weights','kaizenLog','paperLog','packs'].forEach(k=>S[k]=[]);S.att={};S.cnt={};S.goalSeen='';homeHK='';S.resetSeen=CONF.resetAt;save();}
   syncArrived();render();}
 (async()=>{await new Promise(r=>setTimeout(r,0));let u=null;try{if(window.claude&&window.claude.use){u=await window.claude.use('user');ART=await window.claude.use('artifact');}}catch(e){}
-  try{ADMIN=u?!!(await u.isOwner()):false;}catch(e){ADMIN=false;}REAL_ADMIN=ADMIN;if(role()!=='')ADMIN=false;   // 作業用・勤怠専用の端末では管理者の画面を出さない
+  try{ADMIN=u?!!(await u.isOwner()):false;}catch(e){ADMIN=false;}if(!ADMIN&&admOk())ADMIN=true;REAL_ADMIN=ADMIN;if(role()!=='')ADMIN=false;   // 作業用・勤怠専用の端末では管理者の画面を出さない
   try{ROOM=window.claude&&window.claude.use?await window.claude.use('room'):null;}catch(e){ROOM=null;}
   try{if(ROOM){const rr=()=>{if(view==='live'||view==='home')render();};
     ROOM.onPeers(ch=>{PEERS=ch.peers;rr();},e=>{ROOMERR=(e&&e.code)||'error';ROOM=null;rr();});
@@ -353,14 +426,14 @@ const V={}, B={};
 
 /* ----- ホーム ----- */
 const ROLES={'':'すべて使う','att':'勤怠専用（入口に置く端末）','work':'作業用（出退勤を出さない）'};
-const APP_VER='11/27 23:00';   // 画面の一番下に表示（どの版で開いているか確認用）
+const APP_VER='11/29 23:00';   // 画面の一番下に表示（どの版で開いているか確認用）
 const role=()=>S.role!==undefined&&S.role!==null?S.role:(REAL_ADMIN?'':'work');   // スタッフの端末は、決めていなければ「作業用」
 function roleFoot(){return `<p class="note" style="margin:4px 0 0;text-align:center;font-size:11px">アプリの版：${APP_VER}</p><p class="note" style="margin-top:6px;text-align:center"><a href="#" id="roleBtn" style="color:inherit">この端末の役割：${esc(ROLES[role()]||ROLES[''])} ▸</a></p>`;}
 function roleSheet(){const m=sheet(`<h2 style="margin-top:0">この端末の役割</h2><p class="note">端末ごとに決めます。まちがって押すのを防ぐための設定です。</p>
   ${Object.entries(ROLES).map(([k,v])=>`<button class="btn block ${(role()===k)?'fill':''}" data-role="${k}" style="margin-bottom:8px">${esc(v)}</button>`).join('')}
   ${REAL_ADMIN?'':`<p class="note" style="margin:6px 0 4px">変えるときは合言葉を入れてください</p><input id="roleCode" type="password" autocapitalize="off" autocorrect="off" autocomplete="off" style="text-align:center" placeholder="合言葉">`}
-  <button class="btn block" id="roleNo">やめる</button>`);
-  m.querySelector('#roleNo').onclick=()=>m.remove();
+  <button class="btn block" id="roleNo">やめる</button>${REAL_ADMIN?'':'<p class="note" style="text-align:center;margin-top:10px"><a href="#" id="admIn">管理者としてログイン</a></p>'}`);
+  m.querySelector('#roleNo').onclick=()=>m.remove();const ai=m.querySelector('#admIn');if(ai)ai.onclick=e=>{e.preventDefault();m.remove();adminLoginSheet();};
   m.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>{if(!REAL_ADMIN){let c='';try{c=localStorage.getItem(CODEKEY)||'';}catch(e){}const v=(m.querySelector('#roleCode')||{}).value||'';
     if(!c||normCode(v)!==normCode(c)){toast('合言葉がちがうみたい');return;}}
     S.role=b.dataset.role;ADMIN=REAL_ADMIN&&S.role==='';save();m.remove();view='home';render();toast('この端末の役割：'+ROLES[S.role]);});}
@@ -425,7 +498,7 @@ V.nippo=()=>{
    <div class="timer" data-tm="${j.id}">${hms(work(j,now))}</div>${paceHtml(j,now)}
    <div class="note" data-pz="${j.id}" style="color:var(--ink);font-weight:600">${pl}開始 ${hm(j.startAt)}・中断 ${hms(paused(j,now))}</div>
    ${jobMeta(j)?`<div class="qnow">${jobMeta(j)}</div>`:''}
-   <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0"><button class="btn sm" data-swap="${j.id}">👥 人の入れ替え</button><button class="btn sm" data-mid="${j.id}">⏪ 途中から記録・開始を直す</button>${j.caseKey!=='（案件以外）'?`<button class="btn sm" data-edit="${j.id}">✏️ 工程を直す</button>`:''}</div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0"><button class="btn sm" data-swap="${j.id}">👥 人の入れ替え</button><button class="btn sm" data-mid="${j.id}">⏪ 途中から記録・開始を直す</button>${j.caseKey!=='（案件以外）'?`<button class="btn sm" data-edit="${j.id}">✏️ 工程を直す</button>`:''}${/^前加工｜/.test(j.part)&&j.caseKey!=='（案件以外）'?`<button class="btn sm" data-psw="${j.id}">🔀 部品を切り替える</button>`:''}</div>
    ${j.pre?`<div class="note" style="color:var(--ink)">開始前に ${j.pre}個 済み（今日の目標から引いています）</div>`:''}
    <div class="btns">${j.pauseStart?`<button class="btn fill" data-resume="${j.id}">再開</button>`:`<button class="btn warn" data-pause="${j.id}">中断</button>`}
     <button class="btn" data-finish="${j.id}">完了</button><button class="btn sm" data-cancel="${j.id}" style="margin-left:auto;border-color:#bbb;color:#888">取消</button></div></div>`;}).join('');
@@ -440,7 +513,7 @@ V.nippo=()=>{
       return `<div class="case ${on?'on':''}"><div class="cl">${esc(c.client)}${c.due?`・納期 ${md(c.due)}`:''}</div>
        <div class="it">${esc(c.item||'（品名なし）')}</div><div class="meta">${c.qty?esc(c.qty)+'個':''}${c.split?'・分納'+esc(c.split):''}${c.form?'・'+esc(c.form):''}</div>
        <div class="pchips">${GROUPS.filter(G=>G!=='段ボール'||ui.mode==='all'||g[G]||(c.parts||[]).some(p=>grpOf(p.part,p.work,p.group)==='段ボール')||(on&&sel.grp===G)).map(G=>`<div class="pchip ${g[G]?'today':''} ${on&&sel.grp===G?'on':''}" data-key="${esc(c.key)}" data-grp="${G}">${G}${showPlan(g[G])}</div>`).join('')}</div>
-       ${on&&sel.grp==='前加工'?`<div class="note" style="margin:10px 0 6px">前加工の作業</div><div class="chips">${cfg('preProcs').map(x=>`<div class="chip ${sel.sub===x?'on':''}" data-sub="${esc(x)}">${esc(x)}</div>`).join('')}</div>`:''}
+       ${on&&sel.grp==='前加工'?`<div class="note" style="margin:10px 0 6px">前加工の作業</div><div class="chips">${cfg('preProcs').map(x=>`<div class="chip ${sel.sub===x?'on':''}" data-sub="${esc(x)}">${esc(x)}</div>`).join('')}</div>${sel.sub&&hparts.length?`<div class="note" style="margin:10px 0 6px">どの部品？（任意・一緒にやる分は全部。数を部品ごとに入れられます）</div><div class="chips">${hparts.map(x=>`<div class="chip ${(sel.pp||[]).includes(x)?'on':''}" data-pp="${esc(x)}">${esc(x)}</div>`).join('')}</div>`:''}`:''}
        ${on&&sel.grp==='貼り'?`<div class="note" style="margin:10px 0 6px">貼る部品（続けてやる分は全部選ぶ）</div><div class="chips">${hparts.map(x=>`<div class="chip ${(sel.subs||[]).includes(x)?'on':''}" data-sub="${esc(x)}">${esc(x)}${showPlan(hp[x])}</div>`).join('')}</div>
         <div class="note" style="margin:10px 0 6px">貼り方</div><div class="chips">${cfg('hariMethods').map(x=>`<div class="chip ${sel.meth===x?'on':''}" data-meth="${esc(x)}">${esc(x)}</div>`).join('')}</div>`:''}
        </div>`;}).join('')
@@ -467,9 +540,10 @@ B.nippo=()=>{
   $$('[data-mode]').forEach(el=>el.onclick=()=>{ui.mode=el.dataset.mode;ui.sel={};render();});
   $$('[data-day]').forEach(el=>el.onclick=()=>{ui.day=el.dataset.day;ui.sel={};render();});
   const keep=()=>{const y=scrollY;render();scrollTo(0,y);};
-  const fin=()=>{const s=ui.sel;const subs=s.subs||[];s.part=s.grp==='前加工'?(s.sub?'前加工｜'+s.sub:''):s.grp==='貼り'?(subs.length&&s.meth?`貼り｜${subs.join('・')}｜${s.meth}`:''):s.grp;
+  const fin=()=>{const s=ui.sel;const subs=s.subs||[];s.part=s.grp==='前加工'?(s.sub?'前加工｜'+s.sub+((s.pp||[]).length?'｜'+s.pp.join('・'):''):''):s.grp==='貼り'?(subs.length&&s.meth?`貼り｜${subs.join('・')}｜${s.meth}`:''):s.grp;
     const c=caseBy(s.key);const plan=ui.mode==='day'?Object.fromEntries((DATA.days[ui.day]||[]).filter(i=>i.key===s.key).map(i=>[i.part,i.plan])):{};
     const {g,hp}=c?casePlan(c,plan):{g:{},hp:{}};if(s.grp==='貼り'){const v=subs.map(x=>hp[x]).filter(Boolean);const t=v.reduce((a,x)=>a+hnum(x),0);s.plan=t?String(r2(t)):(v.join('+')||'');}else s.plan=g[s.grp]||'';s.nparts=s.grp==='貼り'?subs.length:1;};
+  $$('[data-pp]').forEach(el=>el.onclick=()=>{const v=el.dataset.pp,a=ui.sel.pp||[];ui.sel.pp=a.includes(v)?a.filter(x=>x!==v):a.concat(v);fin();keep();});
   $$('[data-grp]').forEach(el=>el.onclick=()=>{const k=el.dataset.key,G=el.dataset.grp;ui.sel=(ui.sel.key===k&&ui.sel.grp===G)?{}:{key:k,grp:G,meth:G==='貼り'?S.lastMethod:''};if(ui.sel.grp)fin();keep();});
   $$('[data-sub]').forEach(el=>el.onclick=()=>{const v=el.dataset.sub;if(ui.sel.grp==='貼り'){const a=ui.sel.subs||[];ui.sel.subs=a.includes(v)?a.filter(x=>x!==v):a.concat(v);}else ui.sel.sub=v;fin();keep();});
   $$('[data-meth]').forEach(el=>el.onclick=()=>{ui.sel.meth=el.dataset.meth;S.lastMethod=el.dataset.meth;save();fin();keep();});
@@ -552,16 +626,28 @@ B.nippo=()=>{
     const m=sheet(`<h2 style="margin:0 0 6px">今日の目標個数</h2><p class="note" style="margin:0 0 8px">受注一覧の予定から計算すると <b>${P.auto}個</b> です。今日やる数が違うときだけ直してください。</p><input id="tgN" type="number" inputmode="numeric" min="1" value="${P.total}" style="font-size:26px;text-align:center"><button class="btn fill big block" id="tgOk" style="margin-top:10px">この数にする</button><button class="btn block" id="tgAuto">予定どおり（${P.auto}個）に戻す</button><button class="btn sm block" id="tgNo">やめる</button>`);
     m.querySelector('#tgNo').onclick=()=>m.remove();m.querySelector('#tgAuto').onclick=()=>{delete j.tgt;save();m.remove();render();};
     m.querySelector('#tgOk').onclick=()=>{const v=parseInt(m.querySelector('#tgN').value,10);if(!(v>0)){toast('数を入れてください');return;}j.tgt=v===P.auto?undefined:v;save();m.remove();render();};});
-  $$('[data-chk]').forEach(el=>el.onclick=()=>{const j=S.jobs.find(x=>x.id===el.dataset.chk);const P=paceNow(j,Date.now());if(!P)return;
-    const m=sheet(`<h2 style="margin:0 0 6px">今の個数</h2><p class="note" style="margin:0 0 8px">ここまでにできた数（ライン全体）。目標は今 ${P.so}個です。</p><input id="ckN" type="number" inputmode="numeric" min="0" style="font-size:26px;text-align:center" placeholder="個数"><button class="btn fill big block" id="ckOk" style="margin-top:10px">入れる</button><button class="btn block" id="ckNo">やめる</button>`);
+  $$('[data-todayh]').forEach(el=>el.onclick=e=>{e.preventDefault&&e.preventDefault();const j=S.jobs.find(x=>x.id===el.dataset.todayh);if(!j)return;
+    const m=sheet(`<h2 style="margin:0 0 6px">今日の予定時間</h2><p class="note" style="margin:0 0 8px">この作業に今日使う予定の時間（ライン全体）。受注一覧の「○h」と同じ考え方です。</p><input id="thN" type="number" inputmode="decimal" step="0.5" min="0" style="font-size:26px;text-align:center" placeholder="例 2.5" value="${j.todayH||''}"><button class="btn fill big block" id="thOk" style="margin-top:10px">決める</button><button class="btn block" id="thNo">やめる</button>`);
+    const inp=m.querySelector('#thN');setTimeout(()=>inp.focus(),50);m.querySelector('#thNo').onclick=()=>m.remove();
+    m.querySelector('#thOk').onclick=()=>{const v=parseFloat(inp.value);if(!(v>0)){toast('時間を入れてください');return;}j.todayH=v;save();m.remove();render();if(!pace(j))toast('ロットの数が分からないため目標は出せません');};});
+  $$('[data-chk]').forEach(el=>el.onclick=()=>{const j=S.jobs.find(x=>x.id===el.dataset.chk);const P=paceNow(j,Date.now())||{so:null,rate:0,none:true};
+    const m=sheet(`<h2 style="margin:0 0 6px">今の個数</h2><p class="note" style="margin:0 0 8px">ここまでにできた数（ライン全体）。${P.none?'記録の途中経過として残ります。':`目標は今 ${P.so}個です。`}</p><input id="ckN" type="number" inputmode="numeric" min="0" style="font-size:26px;text-align:center" placeholder="個数"><button class="btn fill big block" id="ckOk" style="margin-top:10px">入れる</button><button class="btn block" id="ckNo">やめる</button>`);
     const inp=m.querySelector('#ckN');setTimeout(()=>inp.focus(),50);m.querySelector('#ckNo').onclick=()=>m.remove();
     m.querySelector('#ckOk').onclick=()=>{const v=parseInt(inp.value,10);if(!(v>=0)){toast('数を入れてください');return;}const t=Date.now();const w=work(j,t)/60000;
-      j.chk=(j.chk||[]).concat({t,n:v,w});save();m.remove();render();const r=w>0?v/w:0;
+      j.chk=(j.chk||[]).concat({t,n:v,w});save();m.remove();render();const r=w>0?v/w:0;if(P.none){toast('記録しました');return;}
       if(w>0.5){const ok=r>=P.rate;const mm=sheet(`<div style="text-align:center"><span class="hk-jump" style="display:inline-block">${hakosuke(100,ok?'cheer':'think')}</span><h2 style="margin:6px 0">${ok?'いいペース！':'ちょっと遅れ気味'}</h2>
         <p style="font-size:16px">目標 毎分${r1(P.rate)}個 → 今 <b>毎分${r1(r)}個</b></p>${(()=>{const fin=r>0?w+(P.total-v)/r:0,ov=Math.round(fin-P.eff);return ov>0?`<p style="font-size:20px;font-weight:900;color:#b3261e">このままだと 約${ov}分オーバー</p>`:`<p style="font-size:20px;font-weight:900;color:#1e6b41">予定より 約${-ov}分早いペース</p>`;})()}<div class="hkb">はこっち「${ok?'この調子でいこう！':'段取りを見直すか、応援を呼ぼう'}」</div><button class="btn fill big block" id="pkOk">OK</button></div>`);mm.querySelector('#pkOk').onclick=()=>mm.remove();};};});
   $$('[data-resume]').forEach(el=>el.onclick=()=>{const j=S.jobs.find(x=>x.id===el.dataset.resume);j.pausedMs+=Date.now()-j.pauseStart;j.pz=(j.pz||[]).concat([[j.pauseStart,Date.now()]]);j.pzr=(j.pzr||[]).concat([[j.pauseReason||'',Date.now()-j.pauseStart]]);j.pauseStart=null;j.pauseReason='';save();render();});
+  $$('[data-psw]').forEach(el=>el.onclick=()=>{const j=S.jobs.find(x=>x.id===el.dataset.psw);const c=caseBy(j.caseKey);const {hp}=c?casePlan(c,{}):{hp:{}};
+    const hparts=[...new Set(Object.keys(hp).concat(cfg('hariParts')))];let pp=[];
+    const m=sheet(`<h2 style="margin:0 0 6px">部品を切り替える</h2><p class="note" style="margin:0 0 8px">ここまでの分を一度「完了」で記録して、同じ人・同じ作業で次の部品をすぐ始めます（端材処理で片方だけにする時など）。</p>
+     <div class="note">次にやる部品</div><div class="chips">${hparts.map(x=>`<div class="chip" data-np="${esc(x)}">${esc(x)}</div>`).join('')}</div>
+     <button class="btn fill big block" id="npOk" style="margin-top:10px">次へ（ここまでの数を入れる）</button><button class="btn block" id="npNo">やめる</button>`);
+    m.querySelectorAll('[data-np]').forEach(x=>x.onclick=()=>{const v=x.dataset.np;pp=pp.includes(v)?pp.filter(y=>y!==v):pp.concat(v);x.classList.toggle('on');});
+    m.querySelector('#npNo').onclick=()=>m.remove();
+    m.querySelector('#npOk').onclick=()=>{if(!pp.length){toast('次の部品を選んでね');return;}const G=j.part.split('｜');j.next={part:'前加工｜'+G[1]+'｜'+pp.join('・'),nparts:pp.length};save();m.remove();finishJob(j);};});
   $$('[data-cancel]').forEach(el=>el.onclick=()=>confirmSheet('この作業を取り消しますか？記録は残りません。','取り消す',()=>{S.jobs=S.jobs.filter(j=>j.id!==el.dataset.cancel);save();render();}));
-  $$('[data-finish]').forEach(el=>el.onclick=()=>finishJob(S.jobs.find(j=>j.id===el.dataset.finish)));
+  $$('[data-finish]').forEach(el=>el.onclick=()=>{const j=S.jobs.find(j=>j.id===el.dataset.finish);if(j&&j.next){delete j.next;save();}finishJob(j);});
   $$('[data-qn]').forEach(el=>el.onclick=()=>{const j=S.jobs.find(x=>x.id===el.dataset.qn);
     const m=sheet(`<h2 style="margin:0 0 4px">いまの数をメモ</h2><p class="note" style="margin-top:0">途中で何個できたか残せます。完了のときにこの数が入っています。</p>${qtyFields(j)}
      <button class="btn fill big block" id="qOk">メモする</button><button class="btn block" id="qNo">やめる</button>`);
@@ -587,7 +673,7 @@ const curW=j=>{const L=j.wlog||[];return L.length?L[L.length-1].w:j.workers;};
 function personMin(j,end){const L=(j.wlog||[]).filter(x=>x.t<end);let segs=[[j.startAt,j.workers0||j.workers]].concat(L.map(x=>[x.t,x.w]));let pm=0;
   segs.forEach((sg,i)=>{const t1=i+1<segs.length?segs[i+1][0]:end;pm+=(work(j,t1)-work(j,sg[0]))/60000*sg[1].length;});return pm;}
 /* ---- 貼りのペース目標（ライン全体。予定時間−段取り余裕：1時間以上は10分・1時間未満は5分） ---- */
-const PAUSE_R=['材料待ち','材料ミス/不良','段取り替え','機械トラブル','指示待ち','休憩/その他'];
+const PAUSE_R=['材料待ち','材料ミス/不良','段取り替え','機械トラブル','指示待ち','別の作業','休憩','その他'];
 /* 今日の目標個数：残り個数 × 今日の予定時間 ÷ 今日以降の予定時間の合計（工程ごと）。完了済みの記録（DATA.done）を残りから引く */
 function partOfGroup(j){const c=caseBy(j.caseKey);const g=j.part.split('｜')[0];const p=c&&c.parts?c.parts.find(p=>grpOf(p.part,p.work,p.group)===g):null;return p?p.part:g;}
 function partQty(x,part){if(!(x.subs||[]).includes(part))return 0;const q=String(x.q||'');const m=q.match(new RegExp(part+'(\\d+)'));if(m)return +m[1];return /^\d+$/.test(q)&&(x.subs||[]).length<=1?+q:0;}
@@ -598,7 +684,7 @@ function todayQty(j){const c=caseBy(j.caseKey);const q=hnum(String(j.qty||'').re
   if(!parts.length)return null;let tq=0,th=0;
   const t0=DATA.updated?new Date(DATA.updated.replace(' ','T')+':00').getTime():0;
   const local=(S.doneLog||[]).filter(x=>x.key===j.caseKey&&x.d===d&&x.t>t0&&x.id!==j.id);   // まだ集計に入っていない、この端末の今日の完了分
-  for(const p of parts){const s=p.sched||{};const ht=hnum(s[d]);const hr=Object.keys(s).filter(x=>x>=d).reduce((a,x)=>a+hnum(s[x]),0);
+  for(const p of parts){const s=p.sched||{};const ht=j.todayH>0?j.todayH/parts.length:hnum(s[d]);const hr=Object.keys(s).filter(x=>x>=d).reduce((a,x)=>a+hnum(s[x]),0);
     const nums=Object.keys(s).map(x=>hnum(s[x])).filter(v=>v>0);const avg=nums.length?nums.reduce((a,v)=>a+v,0)/nums.length:0;
     const ha=nums.reduce((a,v)=>a+v,0)+avg*Object.keys(s).filter(x=>x<d&&s[x]==='スミ').length;
     const dm=(DATA.done||{})[j.caseKey]?.[p.part]||{};const dnB=typeof dm==='number'?dm:Object.keys(dm).filter(x=>x<d).reduce((a,x)=>a+dm[x],0);
@@ -610,7 +696,12 @@ function pace(j){if(!j.part||/^前加工/.test(j.part)||j.caseKey==='（案件�
   const T=todayQty(j);const h=T?T.h:hnum(j.plan);const q=hnum(String(j.qty||'').replace(/,/g,''));if(!h||!q)return null;
   const pm=h*60,eff=pm-(h>=1?10:5);if(eff<=0)return null;const auto=T?T.qty:q*(j.nparts||1);const total=Math.max(0,(j.tgt>0?j.tgt:auto)-(j.pre||0));if(!total)return null;return {total,eff,rate:total/eff,auto,lot:q};}
 function paceNow(j,n){const P=pace(j);if(!P)return null;const w=work(j,n)/60000;return Object.assign({w,so:Math.min(P.total,Math.round(P.rate*w)),left:Math.round(P.eff-w)},P);}
-function paceHtml(j,n){const P=paceNow(j,n);if(!P)return '';const ck=(j.chk||[]).slice(-1)[0];let ckh='';
+function noPaceHtml(j){if(!j.caseKey||j.caseKey==='（案件以外）'||!j.part)return '';const ck=(j.chk||[]).slice(-1)[0];const pre=/^前加工/.test(j.part);
+  return `<div class="pace" style="background:#f3f1ea;border-radius:14px;padding:10px;margin:10px 0">
+   ${pre?'':`<div class="note" style="margin:0 0 6px">今日の予定時間が受注一覧にまだありません。ここで入れると目標ペースが出ます。</div>`}
+   ${ck?`<div class="note" style="text-align:center;margin:0 0 6px">${hm(ck.t)}の確認：<b style="color:var(--ink)">${ck.n}個</b>${ck.w>0.5?`（毎分${r1(ck.n/ck.w)}個）`:''}</div>`:''}
+   <div style="display:grid;grid-template-columns:${pre?'1fr':'1fr 1fr'};gap:8px">${pre?'':`<button class="btn" data-todayh="${j.id}">今日の予定時間を入れる</button>`}<button class="btn" data-chk="${j.id}">今の個数を入れる</button></div></div>`;}
+function paceHtml(j,n){const P=paceNow(j,n);if(!P)return noPaceHtml(j);const ck=(j.chk||[]).slice(-1)[0];let ckh='';
   if(ck&&ck.w>0.5){const r=ck.n/ck.w,need=P.total-ck.n,fin=r>0?ck.w+need/r:0,over=Math.round(fin-P.eff);
     const sup=(()=>{const rem=P.eff-ck.w,needR=rem>0?need/rem:0;return rem>0&&j.workers.length?Math.max(1,Math.ceil(j.workers.length*needR/Math.max(r,0.01)-j.workers.length-1e-9)):0;})();
     ckh=`<div class="note" style="margin-top:8px;text-align:center">${hm(ck.t)}の確認：${ck.n}個 → 実際 <b>毎分${r1(r)}個</b>（目標との差 ${r>=P.rate?'+':''}${r1(r-P.rate)}）</div>`+
@@ -626,15 +717,16 @@ function paceHtml(j,n){const P=paceNow(j,n);if(!P)return '';const ck=(j.chk||[])
     ${box('目標 毎分',r1(P.rate),'個')}
     ${box('今の目標',P.so,'個',`data-ps="${j.id}"`)}
     ${box('終了まで',P.left>0?P.left:0,'分',`data-pl="${j.id}"`)}</div>
-   <div class="note" style="text-align:center;margin-top:6px"><b style="color:var(--ink)">今日の目標 ${P.total}個</b>${j.tgt>0?'（手で変更）':P.total!==P.lot?`（ロット${P.lot}個のうち）`:''} <a href="#" data-tgt="${j.id}">変える</a></div>${ckh}
+   <div class="note" style="text-align:center;margin-top:6px"><b style="color:var(--ink)">今日の目標 ${P.total}個</b>${j.tgt>0?'（手で変更）':P.total!==P.lot?`（ロット${P.lot}個のうち）`:''} <a href="#" data-tgt="${j.id}">変える</a>${j.todayH>0?`　予定${j.todayH}h（現場で入力） <a href="#" data-todayh="${j.id}">直す</a>`:''}</div>${ckh}
    <button class="btn block" data-chk="${j.id}" style="margin-top:8px">今の個数を入れる</button></div>`;}
 function jobMeta(j){const c=caseBy(j.caseKey)||{};const qty=j.qty||c.qty,sp=j.split||c.split,fm=j.form||c.form,due=j.due||c.due;
   return [qty?`<b>${esc(qty)}個</b>`:'',sp?'分納'+esc(sp):'',fm?esc(fm):'',due?'納期 '+md(due):''].filter(Boolean).join('・');}
+function partsOf(j){const G=(j.part||'').split('｜');if(G[0]==='貼り')return (G[1]||'').split('・').filter(Boolean);if(G[0]==='前加工'&&G[2])return G[2].split('・').filter(Boolean);return [];}
 function qNowText(j){const q=j.q||{};if(!Object.keys(q).length)return '';const g=j.part.split('｜')[0];
-  if(g==='貼り'){const ps=(j.part.split('｜')[1]||'').split('・');return ps.map((p,i)=>q['mq'+i]!==undefined?(ps.length>1?p:'')+q['mq'+i]+'個':'').filter(Boolean).join('・');}
+  {const ps=partsOf(j);if(ps.length)return ps.map((p,i)=>q['mq'+i]!==undefined?(ps.length>1?p:'')+q['mq'+i]+'個':'').filter(Boolean).join('・');}
   return (q.mq0!==undefined?q.mq0+'個':'')+(q.mBad&&q.mBad!=='0'?`（不良${q.mBad}）`:'');}
 function qtyFields(j){const g=j.part.split('｜')[0];const q=j.q||{};const num=(id,ph)=>`<input id="${id}" class="mq" type="number" inputmode="numeric" min="0" placeholder="${ph||''}" value="${esc(q[id]||'')}">`;
-  if(g==='貼り'){const ps=(j.part.split('｜')[1]||'').split('・');return ps.map((p,i)=>`<label class="f">${esc(p)}の作業数（個）</label>${num('mq'+i)}`).join('');}
+  {const ps=partsOf(j);if(ps.length)return ps.map((p,i)=>`<label class="f">${esc(p)}の作業数（${g==='前加工'?'枚・':''}個）</label>${num('mq'+i)}`).join('');}
   if(g==='前加工')return `<label class="f">作業数（枚・個）</label>${num('mq0')}`;
   if(g==='セット')return `<label class="f">セットできた数（個）</label>${num('mq0')}<label class="f">足りない・不良（個）</label>${num('mBad','0')}`;
   if(g==='検品・梱包')return `<label class="f">良品数（個）</label>${num('mq0')}<label class="f">不良（個）</label>${num('mBad','0')}`;
@@ -647,7 +739,7 @@ function totBox(j){return `<div id="mTotBox" style="margin-top:10px;background:#
   <label class="f" style="margin-top:6px">このロットで合計いくつ終わった？</label><input id="mTot" type="number" inputmode="numeric" min="0" placeholder="合計を入れると今回の数が自動で入ります">
   <p class="note" style="margin:4px 0 0">下の今回の数に自動で入ります。今回の数を直接直してもOK。数が合わないときは下の「数のメモ」に書いてね。</p></div>`;}
 function qtyValue(j,m){const g=j.part.split('｜')[0];const v=id=>{const e=m.querySelector('#'+id);return e?e.value.trim():'';};
-  if(g==='貼り'){const ps=(j.part.split('｜')[1]||'').split('・');return ps.length>1?ps.map((p,i)=>`${p}${v('mq'+i)||0}`).join('・'):v('mq0');}
+  {const ps=partsOf(j);if(ps.length)return ps.length>1?ps.map((p,i)=>`${p}${v('mq'+i)||0}`).join('・'):v('mq0');}
   return v('mq0');}
 function pzMemo(j,end){const out=[];const t={};(j.pzr||[]).forEach(([r,ms])=>{const k=r||'理由なし';t[k]=(t[k]||0)+ms;});
   if(j.pauseStart){const k=j.pauseReason||'理由なし';t[k]=(t[k]||0)+(end-j.pauseStart);}
@@ -663,7 +755,7 @@ function finishJob(j0,endAt){const j=JSON.parse(JSON.stringify(j0));
    <div class="kv"><div>案件</div><div>${esc(j.item)}${jobMeta(j)?`<div class="note">${jobMeta(j)}</div>`:''}</div><div>部品</div><div>${esc(j.part)}</div><div>作業者</div><div>${esc(j.workers.join('・'))}（${n}人）</div>
    <div>時間</div><div id="mTm"></div><div>人時</div><div><b id="mMH"></b></div></div><div id="mPace"></div>
    ${j.late?`<p class="note">あとから入力（${md(ymd(j.startAt))}）</p>`:`<details style="margin-top:8px"><summary class="note" style="font-size:15px">終了時刻を直す（完了の押し忘れ）</summary><input type="time" id="mEnd" style="margin-top:8px"><p class="note">本当に終わった時刻を入れてください。</p></details>`}
-   ${!/^貼り｜[^｜]*・/.test(j.part)&&/^(貼り|前加工|セット|検品・梱包)/.test(j.part)?totBox(j):''}${qtyFields(j)}<label class="f">数のメモ（任意）</label><input id="mQMemo" placeholder="例：数え直して+20個／前日分を含む">
+   ${partsOf(j).length<2&&/^(貼り|前加工|セット|検品・梱包)/.test(j.part)?totBox(j):''}${qtyFields(j)}<label class="f">数のメモ（任意）</label><input id="mQMemo" placeholder="例：数え直して+20個／前日分を含む">
    <p id="mQErr" style="display:none;color:#c0392b;font-weight:900;margin:6px 0 0"></p>${j.pre?`<p class="note" style="color:var(--ink)">記録を始める前の ${j.pre}個 も含めた、今日できた合計を入れてね。</p>`:''}
 
    <details style="margin-top:12px"><summary class="note" style="font-size:15px">メモを書く（任意）</summary><input id="mMemo" placeholder="例：糊の乾き待ちで30分止まった" style="margin-top:8px"></details>
@@ -689,14 +781,16 @@ function finishJob(j0,endAt){const j=JSON.parse(JSON.stringify(j0));
     if(qs.some(e=>e.value.trim()==='')){er.style.display='block';er.textContent='⚠ 個数が入っていません。できた数を入れてください（できなかったときは 0 と入れて、数のメモに理由を）。';qs.find(e=>e.value.trim()==='').focus();return;}
     if(qs.some(e=>+e.value===0)&&!qm){er.style.display='block';er.textContent='⚠ 0個のときは、数のメモに理由を書いてください。';m.querySelector('#mQMemo').focus();return;}
     if(j.late)wm=work(j,end);wl();
-    const tv=mT&&mT.value!==''?mT.value:'';memos=memos.concat(tv?['ロット累計'+tv+(qHand?'・今回の数を手入力':'')]:[]).concat(qm?['数メモ:'+qm]:[]);
+    const tv=mT&&mT.value!==''?mT.value:'';memos=memos.concat(tv?['ロット累計'+tv+(qHand?'・今回の数を手入力':'')]:[]).concat(j.todayH>0?['今日の予定'+j.todayH+'h（現場入力）']:[]).concat(qm?['数メモ:'+qm]:[]);
     const rec=queue({QQKIND:'作業日報',QQDATE:ymd(j.startAt),QQCASE:j.caseKey,QQPART:j.part,QQWORKERS:j.workers.join('・'),QQNUM:n,
       QQSTART:hm(j.startAt),QQEND:hm(end),QQWORK:r1(wm/60000),QQPAUSE:r1(paused(j,end)/60000),
       QQADJ:(j.wlog||[]).length?'人の入れ替え '+[(j.workers0||j.workers).length+'人'].concat(j.wlog.map(x=>`${hm(x.t)}→${x.w.length}人`)).join(' '):adj.map(x=>`${x.k==='+'?'応援':'中抜け'}${x.n}人×${x.m}分`).join('・'),QQMH:mh(),
       QQGOOD:(j._good=qtyValue(j,m)),QQBAD:m.querySelector('#mBad')?(m.querySelector('#mBad').value.trim()||'0'):'',QQPLAN:j.plan||'',
       QQMEMO:memos.concat(pzMemo(j,end)).concat(brk(j,end)>60000?[`休憩${Math.round(brk(j,end)/60000)}分を除外`]:[]).concat(j.late?['あとから入力']:j.fixEnd?['終了時刻修正']:[]).concat(m.querySelector('#mMemo').value.trim()||[]).join('・')});
     const G2=j.part.split('｜');S.doneLog=(S.doneLog||[]).filter(x=>x.d>=ymd(Date.now()-3*86400000)).concat({rid:rec.QQRID,job:JSON.parse(JSON.stringify(j0)),d:ymd(j.startAt),item:j.item,part:j.part,key:j.caseKey,subs:G2[0]==='貼り'?(G2[1]||'').split('・'):[partOfGroup(j)],t:Date.now(),id:j.id,who:j.workers.join('・'),s:hm(j.startAt),e:hm(end),m:rec.QQWORK,q:rec.QQGOOD||''}).slice(-80);
-    S.jobs=S.jobs.filter(x=>x.id!==j.id);save();m.remove();render();sendSheet(rec,`記録しました（${rec.QQMH}人時）`);
+    S.jobs=S.jobs.filter(x=>x.id!==j.id);
+    if(j.next&&!j.late){const w=curW(j);S.jobs.unshift({id:'J'+Date.now(),caseKey:j.caseKey,client:j.client,item:j.item,part:j.next.part,plan:j.plan,nparts:j.next.nparts,workers:[...w],startAt:end,pausedMs:0,pauseStart:null,good:'',pre:0,from:j.part});}
+    save();m.remove();render();sendSheet(rec,`記録しました（${rec.QQMH}人時）${j.next?'。続けて '+esc(j.next.part.split('｜')[2])+' を始めました':''}`);
   };
 }
 
@@ -1189,6 +1283,13 @@ V.mine=()=>{const t=ADMIN?(ui.tab||'att'):(ui.tab&&ui.tab!=='att'?ui.tab:'mt');c
 B.mine=()=>{$$('[data-tab]').forEach(el=>el.onclick=()=>{ui.tab=el.dataset.tab;render();});$$('[data-p]').forEach(el=>el.onclick=()=>{ui.p=el.dataset.p;render();});};
 
 /* ----- 設定 ----- */
+V.adminfeed=()=>{if(!ADMIN){view='home';return V.home();}
+  if(!ui.af){ui.af={st:'load'};fetch('admin.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(o=>o?dec3(o):null).then(d=>{ui.af={st:d?'ok':'none',d};render();}).catch(()=>{ui.af={st:'err'};render();});}
+  const A=ui.af,k=ui.afk||'改善提案';const items=(A.d&&A.d.items||[]).filter(x=>k==='すべて'||x.kind===k);
+  return bar('みんなの提案・報告（管理者）','settings')+`<div class="wrap"><div class="chips">${['改善提案','写真','メンテ','不良','掲示板','すべて'].map(x=>`<div class="chip ${x===k?'on':''}" data-afk="${x}">${x}</div>`).join('')}</div>
+   ${A.st==='load'?'<p class="note">読み込み中…</p>':A.st==='none'?'<p class="note">まだありません（自動更新で作られます）。</p>':A.st==='err'?'<p class="note">読めませんでした。管理者でログインし直してください。</p>':''}
+   ${items.map(x=>`<div class="card"><div class="note">${esc(x.sent||x.date)}・${esc(x.kind)}・<b style="color:var(--ink)">${esc(x.who||'（名前なし）')}</b></div>${x.case?`<div class="note">${esc(x.case)}</div>`:''}${x.part?`<div><b>${esc(x.part)}</b>${x.qty?`・${esc(x.qty)}`:''}</div>`:''}<div style="white-space:pre-wrap">${esc(x.memo||'')}</div></div>`).join('')||(A.st==='ok'?'<p class="note">この種類はまだありません。</p>':'')}</div>`;};
+B.adminfeed=()=>{document.querySelectorAll('[data-afk]').forEach(c=>c.onclick=()=>{ui.afk=c.dataset.afk;render();});};
 V.settings=()=>{if(!ADMIN){view='home';return V.home();}const t=ui.tab||'staff';const tabs=[['staff','名前'],['proc','工程'],['mc','機械'],['ct','カートン'],['send','送信先'],['case','案件']];
  const lst=(k,label)=>`<div class="card"><h2>${label}</h2>${cfg(k).map((n,i)=>`<div class="li"><span class="t">${esc(n)}</span><button class="x" data-del="${k}:${i}">×</button></div>`).join('')||'<p class="note">まだありません。</p>'}
    <div class="addrow"><input id="add_${k}" placeholder="追加する${label}"><button class="btn fill sm" data-add="${k}">追加</button></div></div>`;
@@ -1234,9 +1335,9 @@ V.settings=()=>{if(!ADMIN){view='home';return V.home();}const t=ui.tab||'staff';
  const head=ADMIN?pv+(dk.length?`<div class="card" style="border:2px solid var(--main)"><b>まだこの端末だけの変更があります</b><p class="note" style="margin:4px 0 8px">名前・工程・機械・カートンなどを全員の端末に反映します。</p><button class="btn fill big block" id="pubConf">全員に反映する</button><a href="#" id="dropConf" class="note">変更を取り消す</a></div>`
    :`<p class="note" style="margin:0 0 10px">管理者モード：ここで変えた設定は「全員に反映する」で全端末に配られます。${CONF.updated?'最終反映 '+esc(CONF.updated):''}</p>`)
    :ADMIN===null?`<p class="note">確認中…</p>`:`<div class="card"><b>🔒 設定は管理者（社長）が変更します</b><p class="note" style="margin:4px 0 0">ここでは見るだけです。${CONF.updated?'最終反映 '+esc(CONF.updated):''}</p></div>`;
- return bar('設定','home')+`<div class="wrap">${head}<div class="card" style="padding:12px 14px"><div class="note">この端末の名前（いまの現場に表示）</div><div class="addrow"><input id="devName" value="${esc(S.devName||'')}" placeholder="例：貼りラインiPad"><button class="btn fill sm" id="devSave">保存</button></div></div><div class="seg" style="font-size:13px;white-space:nowrap">${tabs.map(([k,l])=>`<div class="${t===k?'on':''}" data-tab="${k}">${l}</div>`).join('')}</div><div class="${lock?'ro':''}">${body}</div>
+ return bar('設定','home')+`<div class="wrap">${head}${ADMIN?adminCard():''}<div class="card" style="padding:12px 14px"><div class="note">この端末の名前（いまの現場に表示）</div><div class="addrow"><input id="devName" value="${esc(S.devName||'')}" placeholder="例：貼りラインiPad"><button class="btn fill sm" id="devSave">保存</button></div></div><div class="seg" style="font-size:13px;white-space:nowrap">${tabs.map(([k,l])=>`<div class="${t===k?'on':''}" data-tab="${k}">${l}</div>`).join('')}</div><div class="${lock?'ro':''}">${body}</div>
   </div>`;};
-B.settings=()=>{const after=()=>{save();render();};
+B.settings=()=>{const after=()=>{save();render();};bindAdminCard();
   const dr=$('#devReset');if(dr)dr.onclick=()=>confirmSheet('この端末に残っている記録（作業中・未送信・出退勤・メンテ・写真・重量・送信の控え・今月の件数）を消します。設定と合言葉はそのままです。元に戻せません。消しますか？','消す',()=>{
     ['jobs','unsent','sentLog','doneLog','maint','photos','weights','kaizenLog','paperLog'].forEach(k=>S[k]=[]);S.att={};S.cnt={};S.goalSeen='';homeHK='';save();view='home';render();toast('この端末の記録を消しました');});
   const pvb=$('#pvStaff');if(pvb)pvb.onclick=()=>{ADMIN=false;view='home';render();toast('スタッフの画面です。下のボタンで戻れます');};
