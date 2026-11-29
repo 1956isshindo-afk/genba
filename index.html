@@ -240,7 +240,7 @@ async function rotateCode(nc){if(!KEYS||!KEYS.pipePub)throw {msg:'カギの情�
 function n0(x){return !x;}
 function adminCard(){let c='';try{c=localStorage.getItem(CODEKEY)||'';}catch(e){}
   return `<div class="card"><h2>管理者</h2>
-   <button class="btn fill block" id="afOpen" style="margin-bottom:8px">みんなの提案・報告を見る（名前つき）</button>
+   <button class="btn fill block" id="afOpen" style="margin-bottom:8px">📊 管理者ボードを開く</button>
    <div class="li"><span class="t">今の合言葉：<b id="cdShow">●●●●</b></span><button class="btn sm" id="cdEye">表示</button></div>
    <button class="btn block" id="cdChg" style="margin-top:6px">合言葉を変える（全員に反映）</button>
    <p class="note">人が辞めたときなどに。変えると、古い合言葉の端末は次に開いたとき新しい合言葉を聞かれます。</p>
@@ -249,7 +249,7 @@ function adminCard(){let c='';try{c=localStorage.getItem(CODEKEY)||'';}catch(e){
    <button class="btn block" id="apOut" style="margin-top:8px">この端末の管理者をやめる</button>
 </div>`;}
 function bindAdminCard(){const q=s=>document.querySelector(s);if(!q('#afOpen'))return;
-  q('#afOpen').onclick=()=>{ui.af=null;view='adminfeed';render();};
+  q('#afOpen').onclick=()=>go('adminfeed');
   q('#cdEye').onclick=()=>{let c='';try{c=localStorage.getItem(CODEKEY)||'';}catch(e){}const s=q('#cdShow');s.textContent=s.textContent==='●●●●'?(c||'（この端末に保存なし）'):'●●●●';};
   q('#ghSet').onclick=()=>{const m=sheet(`<h2 style="margin-top:0">GitHubのカギ</h2><p class="note">「全員に反映」と合言葉の変更に使います。この端末の中だけに保存されます。</p><input id="ghT" type="password" autocomplete="off" placeholder="github_pat_…"><button class="btn fill big block" id="ghOk" style="margin-top:10px">保存</button><button class="btn block" id="ghNo">やめる</button>`);
     m.querySelector('#ghNo').onclick=()=>m.remove();m.querySelector('#ghOk').onclick=()=>{const v=m.querySelector('#ghT').value.trim();if(!v)return;localStorage.setItem(GHKEY,v);m.remove();render();toast('保存しました');};};
@@ -431,7 +431,7 @@ const V={}, B={};
 
 /* ----- ホーム ----- */
 const ROLES={'':'すべて使う','att':'勤怠専用（入口に置く端末）','work':'作業用（出退勤を出さない）'};
-const APP_VER='11/29 23:10';   // 画面の一番下に表示（どの版で開いているか確認用）
+const APP_VER='11/29 23:40';   // 画面の一番下に表示（どの版で開いているか確認用）
 const role=()=>S.role!==undefined&&S.role!==null?S.role:(REAL_ADMIN?'':'work');   // スタッフの端末は、決めていなければ「作業用」
 function roleFoot(){return `<p class="note" style="margin:4px 0 0;text-align:center;font-size:11px">アプリの版：${APP_VER}</p><p class="note" style="margin-top:6px;text-align:center"><a href="#" id="roleBtn" style="color:inherit">この端末の役割：${esc(ROLES[role()]||ROLES[''])} ▸</a></p>`;}
 function roleSheet(){const m=sheet(`<h2 style="margin-top:0">この端末の役割</h2><p class="note">端末ごとに決めます。まちがって押すのを防ぐための設定です。</p>
@@ -444,7 +444,7 @@ function roleSheet(){const m=sheet(`<h2 style="margin-top:0">この端末の役�
     S.role=b.dataset.role;ADMIN=REAL_ADMIN&&S.role==='';save();m.remove();view='home';render();toast('この端末の役割：'+ROLES[S.role]);});}
 B.home=()=>{const rb=$('#roleBtn');if(rb)rb.onclick=e=>{e.preventDefault();roleSheet();};const ub=$('#updCases');if(ub)ub.onclick=()=>{let p;try{p=ROOM.sendToClaudeSession({label:'受注一覧から案件を更新',action:'update_cases',note:'受注一覧を読み直して現場アプリの案件を更新してください'},{deliver:'send'});}catch(e){toast('送れませんでした');return;}
     p.then(()=>toast('Claudeに更新を頼みました。チャットを確認してください')).catch(()=>{toast('このままでは送れません。チャットで「案件を更新して」と送ってください');chkSend();});};};
-V.home=()=>{if(role()==='att')return homeAtt();return homeMain();};
+V.home=()=>{if(role()==='att')return homeAtt();const h=homeMain();return ADMIN&&admOk()?h.replace('<div class="wrap" style="padding-top:18px">','<div class="wrap" style="padding-top:18px"><button class="btn fill big block" data-go="adminfeed" style="margin-bottom:10px">📊 管理者ボード（ダッシュボード・みんなの記録と提案）</button>'):h;};
 function homeAtt(){const today=ymd(Date.now());const dd=new Date();const inN=Object.values(S.att).filter(x=>x[today]&&x[today].in&&!x[today].out).length;
  return `<div class="wrap" style="padding-top:18px">
  <div class="hello">${hakosuke(72,homeMood())}<div class="msg"><span>${dd.getMonth()+1}月${dd.getDate()}日（${WD[dd.getDay()]}）</span><b>${greet()}</b><div class="bubble">出勤・退勤はここで押してね</div></div></div>
@@ -503,7 +503,7 @@ V.nippo=()=>{
    <div class="timer" data-tm="${j.id}">${hms(work(j,now))}</div>${paceHtml(j,now)}
    <div class="note" data-pz="${j.id}" style="color:var(--ink);font-weight:600">${pl}開始 ${hm(j.startAt)}・中断 ${hms(paused(j,now))}</div>
    ${jobMeta(j)?`<div class="qnow">${jobMeta(j)}</div>`:''}
-   <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0"><button class="btn sm" data-swap="${j.id}">👥 人の入れ替え</button><button class="btn sm" data-mid="${j.id}">⏪ 途中から記録・開始を直す</button>${j.caseKey!=='（案件以外）'?`<button class="btn sm" data-edit="${j.id}">✏️ 工程を直す</button>`:''}${/^前加工｜/.test(j.part)&&j.caseKey!=='（案件以外）'?`<button class="btn sm" data-psw="${j.id}">🔀 部品を切り替える</button>`:''}</div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0"><button class="btn sm" data-swap="${j.id}">👥 人の入れ替え</button><button class="btn sm" data-mid="${j.id}">⏪ 途中から記録・開始を直す</button>${j.caseKey!=='（案件以外）'?`<button class="btn sm" data-edit="${j.id}">✏️ 工程を直す</button>`:''}${/^前加工｜/.test(j.part)&&j.caseKey!=='（案件以外）'?`<button class="btn sm" data-psw="${j.id}">🔀 部品を切り替える</button>`:''}${/^検品・梱包/.test(j.part)?`<button class="btn sm" data-go="pack">📦 入れ方見本</button>`:''}${(j.kakeOut||[]).length?`<span class="note" style="align-self:center">掛け持ち（ついで）：${esc(j.kakeOut.join('・'))}</span>`:''}</div>
    ${j.pre?`<div class="note" style="color:var(--ink)">開始前に ${j.pre}個 済み（今日の目標から引いています）</div>`:''}
    <div class="btns">${j.pauseStart?`<button class="btn fill" data-resume="${j.id}">再開</button>`:`<button class="btn warn" data-pause="${j.id}">中断</button>`}
     <button class="btn" data-finish="${j.id}">完了</button><button class="btn sm" data-cancel="${j.id}" style="margin-left:auto;border-color:#bbb;color:#888">取消</button></div></div>`;}).join('');
@@ -565,13 +565,22 @@ B.nippo=()=>{
   const st=$('#start'); if(st) st.onclick=()=>{
     if(!ui.w.length){toast('作業者を選んでください');return;}
     const busy=ui.w.filter(n=>S.jobs.some(j=>j.workers.includes(n)));
-    if(busy.length&&!st.dataset.ok){confirmSheet(`${busy.join('・')}さんは別の作業中です。\n前の作業を「完了」か「中断」にしないと、時間が二重に数えられます。このまま始めますか？`,'このまま始める',()=>{st.dataset.ok='1';st.click();});return;}
-    delete st.dataset.ok;
+    if(busy.length&&!st.dataset.ok){const others=S.jobs.filter(j=>busy.some(n=>j.workers.includes(n)));
+      const m=sheet(`<h2 style="margin:0 0 6px">掛け持ちにしますか？</h2><p class="note" style="margin:0 0 8px"><b>${esc(busy.join('・'))}</b>さんは「${esc(others.map(j=>(j.item||'').slice(0,12)+' '+j.part.split('｜').slice(0,2).join(' ')).join('／'))}」の作業中です。<br>人の時間（人時）は<b>メインの作業だけ</b>に入れます。ついでの作業は時間だけ残ります。</p>
+       <button class="btn fill big block" data-kk="new">こっち（今から始める作業）がメイン</button><button class="btn big block" data-kk="old" style="margin-top:6px">前からの作業がメイン</button>
+       <p class="note" style="margin:8px 0 4px">掛け持ちでないとき</p><button class="btn block" data-kk="stop">前の作業を中断にして始める</button><button class="btn block" id="kkNo">やめる</button>`);
+      m.querySelector('#kkNo').onclick=()=>m.remove();
+      m.querySelectorAll('[data-kk]').forEach(x=>x.onclick=()=>{m.remove();st.dataset.ok=x.dataset.kk;st.click();});return;}
+    const kk=st.dataset.ok||'';delete st.dataset.ok;
     const s=ui.sel, c=s.key==='__other'?null:caseBy(s.key);
     const plan=s.plan||'';
     S.jobs.unshift({id:'J'+Date.now(),caseKey:c?c.key:'（案件以外）',client:c?c.client:'',item:c?c.item:'（案件以外）',part:s.part,plan,nparts:s.nparts||1,
       qty:c?c.qty||'':'',split:c?c.split||'':'',form:c?c.form||'':'',due:c?c.due||'':'',
       workers:cfg('staff').filter(n=>ui.w.includes(n)),startAt:Date.now(),pausedMs:0,pauseStart:null,good:'',pre:ui.preStart||0});
+    {const nj=S.jobs[0],t0=nj.startAt,bz=nj.workers.filter(n=>S.jobs.some(j=>j!==nj&&j.workers.includes(n)));
+     if(kk==='old'&&bz.length){nj.workers0=[...nj.workers];nj.wlog=[{t:t0,w:nj.workers.filter(n=>!bz.includes(n))}];nj.kakeOut=bz;nj.kake=bz;}
+     if(kk==='new'&&bz.length)S.jobs.slice(1).forEach(j=>{const out=curW(j).filter(n=>bz.includes(n));if(!out.length)return;if(!j.workers0)j.workers0=[...j.workers];j.wlog=(j.wlog||[]).concat({t:t0,w:curW(j).filter(n=>!out.includes(n))});j.kakeOut=[...new Set((j.kakeOut||[]).concat(out))];j.kake=[...new Set((j.kake||[]).concat(out))];});
+     if(kk==='stop')S.jobs.slice(1).forEach(j=>{if(!j.pauseStart&&bz.some(n=>curW(j).includes(n))){j.pauseStart=t0;j.pauseReason='別の作業';}});}
     const pv=ui.preStart;ui.preStart=0;ui.sel={};ui.w=[];save();render();window.scrollTo(0,0);toast(pv?`${pv}個できている状態から開始しました`:'開始しました');};
 
   $$('[data-pause]').forEach(el=>el.onclick=()=>{const j=S.jobs.find(x=>x.id===el.dataset.pause);let r='';
@@ -791,9 +800,10 @@ function finishJob(j0,endAt){const j=JSON.parse(JSON.stringify(j0));
       QQSTART:hm(j.startAt),QQEND:hm(end),QQWORK:r1(wm/60000),QQPAUSE:r1(paused(j,end)/60000),
       QQADJ:(j.wlog||[]).length?'人の入れ替え '+[(j.workers0||j.workers).length+'人'].concat(j.wlog.map(x=>`${hm(x.t)}→${x.w.length}人`)).join(' '):adj.map(x=>`${x.k==='+'?'応援':'中抜け'}${x.n}人×${x.m}分`).join('・'),QQMH:mh(),
       QQGOOD:(j._good=qtyValue(j,m)),QQBAD:m.querySelector('#mBad')?(m.querySelector('#mBad').value.trim()||'0'):'',QQPLAN:j.plan||'',
-      QQMEMO:memos.concat(pzMemo(j,end)).concat(brk(j,end)>60000?[`休憩${Math.round(brk(j,end)/60000)}分を除外`]:[]).concat(j.late?['あとから入力']:j.fixEnd?['終了時刻修正']:[]).concat(m.querySelector('#mMemo').value.trim()||[]).join('・')});
+      QQMEMO:memos.concat((j.kake||[]).length?['掛け持ち（ついで）'+j.kake.join('・')]:[]).concat(pzMemo(j,end)).concat(brk(j,end)>60000?[`休憩${Math.round(brk(j,end)/60000)}分を除外`]:[]).concat(j.late?['あとから入力']:j.fixEnd?['終了時刻修正']:[]).concat(m.querySelector('#mMemo').value.trim()||[]).join('・')});
     const G2=j.part.split('｜');S.doneLog=(S.doneLog||[]).filter(x=>x.d>=ymd(Date.now()-3*86400000)).concat({rid:rec.QQRID,job:JSON.parse(JSON.stringify(j0)),d:ymd(j.startAt),item:j.item,part:j.part,key:j.caseKey,subs:G2[0]==='貼り'?(G2[1]||'').split('・'):[partOfGroup(j)],t:Date.now(),id:j.id,who:j.workers.join('・'),s:hm(j.startAt),e:hm(end),m:rec.QQWORK,q:rec.QQGOOD||''}).slice(-80);
     S.jobs=S.jobs.filter(x=>x.id!==j.id);
+    S.jobs.forEach(o=>{const back=(o.kakeOut||[]).filter(n=>curW(j).includes(n)&&!S.jobs.some(z=>z!==o&&z.workers.includes(n)&&!(z.kakeOut||[]).includes(n)));if(!back.length)return;o.wlog=(o.wlog||[]).concat({t:Math.max(end,o.startAt),w:cfg('staff').filter(n=>curW(o).includes(n)||back.includes(n))});o.kakeOut=o.kakeOut.filter(n=>!back.includes(n));});
     if(j.next&&!j.late){const w=curW(j);S.jobs.unshift({id:'J'+Date.now(),caseKey:j.caseKey,client:j.client,item:j.item,part:j.next.part,plan:j.plan,nparts:j.next.nparts,workers:[...w],startAt:end,pausedMs:0,pauseStart:null,good:'',pre:0,from:j.part});}
     save();m.remove();render();sendSheet(rec,`記録しました（${rec.QQMH}人時）${j.next?'。続けて '+esc(j.next.part.split('｜')[2])+' を始めました':''}`);
   };
@@ -908,6 +918,37 @@ B.maint=()=>{const f=ui.f;const p=(a,k)=>$$(`[${a}]`).forEach(el=>el.onclick=()=
 /* ----- 写真 ----- */
 const PCAT=()=>Object.keys(cfg('photo')||{});
 const PABOUT=['品物・案件','作業のやり方','段取り・準備','機械・道具','置き場・環境','安全'];
+function packList(){const L=[].concat((BOARD.packs||[]).map(x=>Object.assign({},x)),(S.packLog||[]).filter(x=>!(BOARD.packs||[]).some(y=>y.id===x.id)).map(x=>Object.assign({mine:1},x)),
+  (cfg('packSpecs')||[]).map(x=>({d:x.at||'',src:'仕様',case:(x.client?x.client+'｜':'')+(x.name||''),ct:x.ct,n:x.n,size:`${x.w}×${x.d}×${x.h}`,memo:(x.meth||[]).join('・')})));
+  return L.sort((a,b)=>(b.d||'').localeCompare(a.d||''));}
+function mihonHtml(){const q=(ui.mq||'').trim();const L=packList().filter(x=>!q||[x.case,x.memo,x.ct,x.title].join(' ').toLowerCase().includes(q.toLowerCase()));
+  const src={'見本':'見本','写真':'📷写真','設計':'設計の報告','仕様':'梱包仕様'};
+  return `<div class="card"><button class="btn fill big block" id="mhNew">＋ 入れ方見本を残す</button><p class="note" style="margin:6px 0 0">梱包が終わったら、カートン・入数・入れ方を残しておくと、次に同じ品物のとき探せます。</p></div>
+  <div class="card"><input id="mhQ" placeholder="🔍 品名・得意先・カートンでさがす" value="${esc(q)}" style="margin-bottom:8px">
+  ${L.length?L.slice(0,60).map(x=>`<div class="li" style="display:block"><div><b>${esc(x.case||'（品名なし）')}</b></div>
+   <div class="note">${x.d?md(x.d)+'・':''}${src[x.src]||esc(x.src)}${x.ct?'・<b style="color:var(--ink)">'+esc(x.ct)+'</b>':''}${x.n?'・'+esc(x.n)+'個入':''}${x.size?'・箱'+esc(x.size):''}${x.who?'・'+esc(x.who):''}${x.mine?'・<span style="color:var(--warn)">送信済み（反映待ち）</span>':''}</div>
+   ${x.memo?`<div style="white-space:pre-wrap;font-size:14px">${esc(x.memo)}</div>`:''}${x.src==='写真'?'<div class="note">写真：Dropbox「現場アプリ/梱包」</div>':''}</div>`).join(''):`<p class="note">${q?'見つかりませんでした':'まだ見本がありません'}</p>`}</div>`;}
+function bindMihon(){const qi=$('#mhQ');if(qi){qi.oninput=()=>{ui.mq=qi.value;const pos=qi.selectionStart;render();const n=$('#mhQ');if(n){n.focus();n.setSelectionRange(pos,pos);}};}
+  const nb=$('#mhNew');if(!nb)return;nb.onclick=()=>{const near=nearCases();let key='',ct='',who='';
+   const m=sheet(`<h2 style="margin:0 0 6px">入れ方見本を残す</h2>
+    <label class="f">品物</label><div class="pchips">${near.map(c=>`<div class="pchip" data-mk="${esc(c.key)}">${esc((c.item||'').slice(0,16))}</div>`).join('')}<div class="pchip" data-mk="__free">一覧にない</div></div>
+    <input id="mhName" placeholder="品名（一覧にないとき）" style="margin-top:8px;display:none">
+    <label class="f">使ったカートン</label><div class="chips">${cartons().map(c=>`<div class="chip" data-mc="${esc(c.id)}">${esc(c.id)}</div>`).join('')}<div class="chip" data-mc="その他">その他</div></div>
+    <label class="f">1箱に何個？</label><input id="mhN" type="number" inputmode="numeric" min="1" style="font-size:22px;text-align:center">
+    <label class="f">入れ方のメモ</label><textarea id="mhMemo" rows="3" placeholder="例：17個×4列×2段、隙間に2個、上に緩衝材"></textarea>
+    <label class="f">1箱の重さ（kg・任意）</label><input id="mhKg" type="number" inputmode="decimal" step="0.1">
+    <label class="f">記録した人</label>${whoChips('','data-mw')}
+    <button class="btn fill big block" id="mhOk" style="margin-top:10px">送る</button><button class="btn block" id="mhNo">やめる</button>`);
+   const one=(sel,set)=>m.querySelectorAll(sel).forEach(x=>x.onclick=()=>{m.querySelectorAll(sel).forEach(y=>y.classList.remove('on'));x.classList.add('on');set(Object.values(x.dataset)[0]);});
+   one('[data-mk]',v=>{key=v;m.querySelector('#mhName').style.display=v==='__free'?'':'none';});one('[data-mc]',v=>ct=v);one('[data-mw]',v=>who=v);
+   m.querySelector('#mhNo').onclick=()=>m.remove();
+   m.querySelector('#mhOk').onclick=()=>{const c=key&&key!=='__free'?caseBy(key):null;const nm=c?c.key:m.querySelector('#mhName').value.trim();const n=parseInt(m.querySelector('#mhN').value,10);const memo=m.querySelector('#mhMemo').value.trim();const kg=m.querySelector('#mhKg').value.trim();
+     if(!nm){toast('品物を選んでください');return;}if(!ct){toast('カートンを選んでください');return;}if(!(n>0)){toast('1箱の数を入れてください');return;}
+     const memo2=[memo,kg?'1箱'+kg+'kg':''].filter(Boolean).join('・');
+     const rec=queue({QQKIND:'梱包',QQDATE:ymd(Date.now()),QQNAME:who,QQWORKERS:who,QQCASE:nm,QQPART:`見本｜${ct}｜${n}個入`,QQGOOD:String(n),QQMEMO:memo2});
+     S.packLog=(S.packLog||[]).filter(x=>x.d>=ymd(Date.now()-14*86400000)).concat({id:rec.QQRID,d:ymd(Date.now()),src:'見本',case:c?c.item:nm,ct,n:String(n),memo:memo2,who});save();m.remove();
+     sendSheet(rec,'入れ方見本を送りました');setTimeout(()=>{const s2=sheet(`<h2 style="margin-top:0">写真も残しますか？</h2><p class="note">カートンに詰めた様子を撮っておくと、次の人がわかりやすいです。</p><button class="btn fill big block" id="phY">写真を撮る</button><button class="btn block" id="phN">今回はいい</button>`);
+       s2.querySelector('#phN').onclick=()=>s2.remove();s2.querySelector('#phY').onclick=()=>{s2.remove();document.querySelectorAll('.modal').forEach(x=>x.remove());go('photo',{f:{cat:'梱包',about:'品物・案件',key:c?c.key:'__none',item:c?'':nm}});};},1200);};};}
 V.photo=()=>{const f=ui.f||(ui.f={cat:'',key:'',about:''});const recent=nearCases();
   return bar('写真','home')+`<div class="wrap"><div class="card">
   ${BOARD.photos?`<div class="hkb" style="margin-top:0">📷 Dropboxに届いた写真（全員分）：今日 <b>${(BOARD.photos[ymd(Date.now())]||0)}</b>枚・この7日 <b>${Object.entries(BOARD.photos).filter(([d])=>d>=ymd(Date.now()-6*86400000)).reduce((a,[,n])=>a+n,0)}</b>枚<span class="note">（${esc(BOARD.updated||'')}時点）</span></div>`:''}
@@ -1061,7 +1102,7 @@ B.paper=()=>{const bind=()=>$$('[data-pp]').forEach(el=>el.onclick=()=>{const it
   const nb=$('#pNew');if(nb)nb.onclick=paperNewSheet;
   $$('[data-pl]').forEach(x=>x.onclick=()=>{ui.pl=x.dataset.pl;ui.pmore=false;render();});$$('[data-ps]').forEach(x=>x.onclick=()=>{ui.ps=x.dataset.ps;ui.pmore=false;render();});
   const pm=$('#pMore');if(pm)pm.onclick=()=>{ui.pmore=true;render();};};
-V.pack=()=>{const t=ui.tab||'design';const f=ui.f||(ui.f={w:'',d:'',h:'',g:'',qty:'',ct:'IS-160A',mode:'side',meth:['緩衝材'],key:''});
+V.pack=()=>{const t=ui.tab||'mihon';const f=ui.f||(ui.f={w:'',d:'',h:'',g:'',qty:'',ct:'IS-160A',mode:'side',meth:['緩衝材'],key:''});
   const b={w:+f.w,d:+f.d,h:+f.h};let ct=cartons().find(c=>c.id===f.ct);if(!ct){ct=cartons()[0];f.ct=ct.id;}const PF=b.w&&b.d&&b.h?packFor(b,ct,f.mode,f.meth,+f.g||0,f.want):null;const p=PF&&PF.p&&PF.p.total>0?PF.p:null;
   const qty=+f.qty||0,g=+f.g||0;const need=p&&qty?Math.ceil(qty/p.total):0;const frac=p&&qty?qty%p.total:0;
   const full=p?(ct.g+p.total*g)/1000:0;const all=p&&qty?(need*ct.g+qty*g)/1000:0;
@@ -1092,6 +1133,7 @@ V.pack=()=>{const t=ui.tab||'design';const f=ui.f||(ui.f={w:'',d:'',h:'',g:'',qt
     :`<p class="note">${PF&&PF.p&&PF.p.capped&&!PF.p.total?`<b style="color:var(--stop)">梱包できません：1個 ${esc(f.g)}g では、重さの上限 ${PF.o.maxKg}kg（カートン ${ct.g}g 込み）に1個も入りません。</b>`:b.w&&b.d&&b.h?'このカートンには入りません。置き方かカートンを変えてください。':'箱の外寸を入れてください。'}</p>`}</div>
    ${cfg('packSpecs')&&cfg('packSpecs').length?`<div class="card"><h2>IS梱包仕様履歴</h2>${cfg('packSpecs').slice().reverse().map((x,i)=>`<div class="li"><div class="t">${x.client?`<span class="note">${esc(x.client)}</span><br>`:''}${esc(x.name)}<div class="note">${esc(x.w)}×${esc(x.d)}×${esc(x.h)}mm・${esc(x.ct)}・${esc(x.n)}個入り${x.g?'・1個'+esc(x.g)+'g':''}</div></div><button class="btn sm" data-sload="${cfg('packSpecs').length-1-i}">呼び出す</button>${ADMIN?`<button class="btn sm" data-sren="${cfg('packSpecs').length-1-i}">✎</button><button class="x" data-sdel="${cfg('packSpecs').length-1-i}">×</button>`:''}</div>`).join('')}</div>`:''}
    ${S.packs.length?`<div class="card"><h2>この端末に保存した梱包</h2>${S.packs.slice().reverse().map((x,i)=>`<div class="li"><div class="t">${esc(x.name)}<div class="note">${x.w}×${x.d}×${x.h}mm・${esc(x.ct)}・${x.n}個入り</div></div><button class="btn sm" data-load="${S.packs.length-1-i}">呼び出す</button></div>`).join('')}</div>`:''}`;
+  if(t==='mihon') body=mihonHtml();
   if(t==='weight') body=`<div class="card"><p class="note" style="margin-top:0">毎回でなくてOK。問い合わせなどで測ったときに残します。</p>
    <label class="f">案件</label><div class="pchips">${near.map(c=>`<div class="pchip ${f.wk===c.key?'on':''}" data-wk="${esc(c.key)}">${esc((c.item||'').slice(0,14))}</div>`).join('')}<div class="pchip ${f.wk==='__free'?'on':''}" data-wk="__free">その他</div></div>
    ${f.wk==='__free'?`<input id="wName" placeholder="品名・仕様" style="margin-top:8px" value="${esc(f.wname||'')}" oninput="ui.f.wname=this.value">`:''}
@@ -1100,8 +1142,8 @@ V.pack=()=>{const t=ui.tab||'design';const f=ui.f||(ui.f={w:'',d:'',h:'',g:'',qt
    <label class="f">測った人（任意）</label>${whoChips(f.wwho,'data-wwho')}
    <button class="btn fill big block" id="wSave">記録して送る</button></div>
    <div class="card"><h2>測った記録</h2>${S.weights.length?S.weights.slice().reverse().map(x=>`<div class="li"><div class="t">${esc(x.item)}<div class="note">${md(x.d)}・${esc(x.st)}・${esc(x.who)}</div></div><b>${x.g}g</b></div>`).join(''):'<p class="note">まだありません。</p>'}</div>`;
-  return bar('梱包・重量','home')+`<div class="wrap"><div class="seg"><div class="${t==='design'?'on':''}" data-tab="design">梱包設計</div><div class="${t==='weight'?'on':''}" data-tab="weight">重量記録</div></div>${body}</div>`;};
-B.pack=()=>{const f=ui.f;
+  return bar('梱包・重量','home')+`<div class="wrap"><div class="seg"><div class="${t==='mihon'?'on':''}" data-tab="mihon">入れ方見本</div><div class="${t==='design'?'on':''}" data-tab="design">梱包設計</div><div class="${t==='weight'?'on':''}" data-tab="weight">重量記録</div></div>${body}</div>`;};
+B.pack=()=>{const f=ui.f;bindMihon();
   $$('[data-tab]').forEach(el=>el.onclick=()=>{ui.tab=el.dataset.tab;render();});
   $$('[data-in]').forEach(el=>el.onchange=()=>{f[el.dataset.in]=el.value;if(['w','d','h'].includes(el.dataset.in))f.want='';render();});
   $$('[data-want]').forEach(el=>el.onclick=()=>{f.want=el.dataset.want;render();});
@@ -1290,11 +1332,19 @@ B.mine=()=>{$$('[data-tab]').forEach(el=>el.onclick=()=>{ui.tab=el.dataset.tab;r
 /* ----- 設定 ----- */
 V.adminfeed=()=>{if(!ADMIN){view='home';return V.home();}
   if(!ui.af){ui.af={st:'load'};fetch('admin.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(o=>o?dec3(o):null).then(d=>{ui.af={st:d?'ok':'none',d};render();}).catch(()=>{ui.af={st:'err'};render();});}
-  const A=ui.af,k=ui.afk||'改善提案';const items=(A.d&&A.d.items||[]).filter(x=>k==='すべて'||x.kind===k);
-  return bar('みんなの提案・報告（管理者）','settings')+`<div class="wrap"><div class="chips">${['改善提案','写真','メンテ','不良','掲示板','すべて'].map(x=>`<div class="chip ${x===k?'on':''}" data-afk="${x}">${x}</div>`).join('')}</div>
-   ${A.st==='load'?'<p class="note">読み込み中…</p>':A.st==='none'?'<p class="note">まだありません（自動更新で作られます）。</p>':A.st==='err'?'<p class="note">読めませんでした。管理者でログインし直してください。</p>':''}
-   ${items.map(x=>`<div class="card"><div class="note">${esc(x.sent||x.date)}・${esc(x.kind)}・<b style="color:var(--ink)">${esc(x.who||'（名前なし）')}</b></div>${x.case?`<div class="note">${esc(x.case)}</div>`:''}${x.part?`<div><b>${esc(x.part)}</b>${x.qty?`・${esc(x.qty)}`:''}</div>`:''}<div style="white-space:pre-wrap">${esc(x.memo||'')}</div></div>`).join('')||(A.st==='ok'?'<p class="note">この種類はまだありません。</p>':'')}</div>`;};
-B.adminfeed=()=>{document.querySelectorAll('[data-afk]').forEach(c=>c.onclick=()=>{ui.afk=c.dataset.afk;render();});};
+  const A=ui.af,tab=ui.aft||'dash',k=ui.afk||'改善提案',q=(ui.afq||'').trim().toLowerCase();
+  const all=(A.d&&A.d.items)||[];const KS=['改善提案','作業日報','写真','梱包','メンテ','不良','掲示板','勤怠','重量'].filter(x=>all.some(i=>i.kind===x));
+  const items=all.filter(x=>(k==='すべて'||x.kind===k)&&(!q||JSON.stringify(x).toLowerCase().includes(q)));
+  const msg=A.st==='load'?'<p class="note">読み込み中…</p>':A.st==='none'?'<p class="note">まだありません（次の自動更新で作られます）。</p>':A.st==='err'?'<p class="note">読めませんでした。管理者でログインし直してください。</p>':'';
+  const card=x=>x.kind==='作業日報'?`<div class="card"><div class="note">${esc(x.date)} ${esc(x.start)}〜${esc(x.end)}・<b style="color:var(--ink)">${esc(x.who||'')}</b>${x.n?`（${esc(x.n)}人）`:''}</div><div>${esc(x.case||'')}</div><div><b>${esc(x.part||'')}</b>${x.qty?`・<b>${esc(x.qty)}</b>個`:''}${x.mh?`・${esc(x.mh)}人時`:''}${x.bad&&x.bad!=='0'?`・不良${esc(x.bad)}`:''}</div>${x.memo?`<div class="note" style="white-space:pre-wrap">${esc(x.memo)}</div>`:''}</div>`
+    :`<div class="card"><div class="note">${esc(x.date||x.sent)}・${esc(x.kind)}・<b style="color:var(--ink)">${esc(x.who||'（名前なし）')}</b></div>${x.case?`<div class="note">${esc(x.case)}</div>`:''}${x.part?`<div><b>${esc(x.part)}</b>${x.qty?`・${esc(x.qty)}`:''}</div>`:''}<div style="white-space:pre-wrap">${esc(x.memo||'')}</div></div>`;
+  return bar('管理者ボード','home')+`<div class="wrap"><div class="seg"><div class="${tab==='dash'?'on':''}" data-aft="dash">📊 ダッシュボード</div><div class="${tab==='list'?'on':''}" data-aft="list">📝 記録・提案</div></div>${msg}
+   ${A.d&&A.d.updated?`<p class="note" style="margin:0 0 6px">${esc(A.d.updated)} 時点（1日2回の自動更新）</p>`:''}
+   ${tab==='dash'?(A.d&&A.d.dash?`<iframe id="afDash" style="width:100%;height:75vh;border:0;border-radius:12px;background:#fff"></iframe>`:A.st==='ok'?'<p class="note">ダッシュボードは次の自動更新から出ます。</p>':'')
+    :`<input id="afQ" placeholder="🔍 名前・品名・ことばでさがす" value="${esc(ui.afq||'')}" style="margin-bottom:8px"><div class="chips">${KS.concat('すべて').map(x=>`<div class="chip ${x===k?'on':''}" data-afk="${x}">${x}<small> ${x==='すべて'?all.length:all.filter(i=>i.kind===x).length}</small></div>`).join('')}</div>
+     ${items.slice(0,150).map(card).join('')||(A.st==='ok'?'<p class="note">ありません。</p>':'')}`}</div>`;};
+B.adminfeed=()=>{document.querySelectorAll('[data-afk]').forEach(c=>c.onclick=()=>{ui.afk=c.dataset.afk;render();});document.querySelectorAll('[data-aft]').forEach(c=>c.onclick=()=>{ui.aft=c.dataset.aft;render();});
+  const f=$('#afDash');if(f&&ui.af&&ui.af.d)f.srcdoc=ui.af.d.dash;const qi=$('#afQ');if(qi)qi.oninput=()=>{ui.afq=qi.value;const p=qi.selectionStart;render();const n=$('#afQ');if(n){n.focus();n.setSelectionRange(p,p);}};};
 V.settings=()=>{if(!ADMIN){view='home';return V.home();}const t=ui.tab||'staff';const tabs=[['staff','名前'],['proc','工程'],['mc','機械'],['ct','カートン'],['send','送信先'],['case','案件']];
  const lst=(k,label)=>`<div class="card"><h2>${label}</h2>${cfg(k).map((n,i)=>`<div class="li"><span class="t">${esc(n)}</span><button class="x" data-del="${k}:${i}">×</button></div>`).join('')||'<p class="note">まだありません。</p>'}
    <div class="addrow"><input id="add_${k}" placeholder="追加する${label}"><button class="btn fill sm" data-add="${k}">追加</button></div></div>`;
