@@ -189,6 +189,7 @@ async function encJ(obj,code){const salt=crypto.getRandomValues(new Uint8Array(1
 const DKKEY='isshindo_dk',ADMKEY='isshindo_adm',GHKEY='isshindo_gh',GHREPO='1956isshindo-afk/genba';
 let KEYS=null;
 const OAEP={name:'RSA-OAEP',hash:'SHA-256'};
+const GHTPL='https://github.com/settings/personal-access-tokens/new?name=%E4%B8%80%E6%96%B0%E5%A0%82%E7%8F%BE%E5%A0%B4%E3%82%A2%E3%83%97%E3%83%AA&description=genba%E3%81%AE%E8%A8%AD%E5%AE%9A%E5%8F%8D%E6%98%A0%E7%94%A8&target_name=1956isshindo-afk&expires_in=365&contents=write';
 async function getKeys(){try{const r=await fetch('keys.json',{cache:'no-store'});if(!r.ok)return null;return await r.json();}catch(e){return null;}}
 function dkStored(){try{const o=JSON.parse(localStorage.getItem(DKKEY)||'null');return o&&KEYS&&o.kid===KEYS.kid?o:null;}catch(e){return null;}}
 async function unwrapWith(code,w){const kek=await kdf(code,ub64(w.salt));return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:ub64(w.iv)},kek,ub64(w.ct)));}
@@ -210,19 +211,23 @@ async function dec3(o){const k=new Uint8Array(await crypto.subtle.decrypt(OAEP,a
 function admErr(e){const c=e&&e.code;return c==='no_token'?'GitHubのカギが入っていません。設定の「管理者」から入れてください。':c==='bad_token'?'GitHubのカギが違うか、期限が切れています。新しいカギを入れてください。':'通信エラーです（'+(c||e)+'）。少し待ってからもう一度。';}
 function adminLoginSheet(){const setup=!(KEYS&&KEYS.admin);
   const m=sheet(`<h2 style="margin-top:0">${setup?'管理者の初期設定':'管理者としてログイン'}</h2>
-   ${setup?`<p class="note">最初の1回だけです。GitHubの書き込み用のカギと、新しく決める管理者パスワードを入れてください。</p>
-     <label class="f">GitHubのカギ</label><input id="agTok" type="password" autocomplete="off" placeholder="github_pat_…" value="${esc(ghTok())}">`:`<p class="note">管理者パスワードを入れてください。この端末だけが管理者になります。</p>`}
+   ${setup?`<p class="note" style="margin-bottom:6px">最初の1回だけです（パソコンでやると楽です）。</p>
+     <div class="card" style="background:#f6f3ea;margin:0 0 8px"><b>① カギを作る</b><a class="btn fill block" href="${GHTPL}" target="_blank" rel="noopener" style="margin:6px 0">GitHubを開く</a>
+     <div class="note">開いたページで<br>・「Repository access」の <b>Only select repositories</b> を押して <b>genba</b> を選ぶ<br>・いちばん下の緑の <b>Generate token</b> を押す<br>・出てきた <b>github_pat_…</b> の横のコピー印を押す</div></div>
+     <b>② ここに貼りつける</b><input id="agTok" type="password" autocomplete="off" placeholder="github_pat_…" value="${esc(ghTok())}">
+     <p style="margin:10px 0 0"><b>③ 管理者パスワードを決める</b><span class="note">（8文字以上。社長だけが知るもの）</span></p>`:`<p class="note">管理者パスワードを入れてください。</p>`}
    <label class="f">管理者パスワード</label><input id="agPw" type="password" autocomplete="new-password">
    ${setup?`<label class="f">もう一度</label><input id="agPw2" type="password" autocomplete="new-password">`:''}
    <button class="btn fill big block" id="agOk" style="margin-top:10px">${setup?'設定する':'ログイン'}</button><button class="btn block" id="agNo">やめる</button>`);
   m.querySelector('#agNo').onclick=()=>m.remove();
-  m.querySelector('#agOk').onclick=async()=>{const pw=m.querySelector('#agPw').value;if(pw.length<6){toast('パスワードは6文字以上に');return;}const ok=m.querySelector('#agOk');ok.disabled=true;ok.textContent='処理中…';
+  m.querySelector('#agOk').onclick=async()=>{const pw=m.querySelector('#agPw').value;if(pw.length<8){toast('パスワードは8文字以上に');return;}const ok=m.querySelector('#agOk');ok.disabled=true;ok.textContent='処理中…';
     try{if(setup){if(pw!==m.querySelector('#agPw2').value)throw {msg:'2回の入力が違います'};const tok=m.querySelector('#agTok').value.trim();if(!tok)throw {msg:'GitHubのカギを入れてください'};localStorage.setItem(GHKEY,tok);
         if(!KEYS)throw {msg:'カギの情報が読めません。少し待って開き直してください'};
         const kp=await crypto.subtle.generateKey(Object.assign({modulusLength:2048,publicExponent:new Uint8Array([1,0,1])},OAEP),true,['encrypt','decrypt']);
         const priv=new Uint8Array(await crypto.subtle.exportKey('pkcs8',kp.privateKey)),pub=new Uint8Array(await crypto.subtle.exportKey('spki',kp.publicKey));
-        const nk=Object.assign({},KEYS,{adminPub:b64(pub),admin:await wrapWith(pw,priv)});await ghPut('keys.json',JSON.stringify(nk),'管理者の初期設定');KEYS=nk;localStorage.setItem(ADMKEY,JSON.stringify({priv:b64(priv)}));}
-      else{const priv=await unwrapWith(pw,KEYS.admin).catch(()=>{throw {msg:'管理者パスワードが違います'};});localStorage.setItem(ADMKEY,JSON.stringify({priv:b64(priv)}));}
+        const nk=Object.assign({},KEYS,{adminPub:b64(pub),admin:await wrapWith(pw,priv),ghw:await wrapWith(pw,new TextEncoder().encode(tok))});await ghPut('keys.json',JSON.stringify(nk),'管理者の初期設定');KEYS=nk;localStorage.setItem(ADMKEY,JSON.stringify({priv:b64(priv)}));}
+      else{const priv=await unwrapWith(pw,KEYS.admin).catch(()=>{throw {msg:'管理者パスワードが違います'};});localStorage.setItem(ADMKEY,JSON.stringify({priv:b64(priv)}));
+        if(KEYS.ghw&&!ghTok()){try{localStorage.setItem(GHKEY,new TextDecoder().decode(await unwrapWith(pw,KEYS.ghw)));}catch(e){}}}
       ADMIN=true;REAL_ADMIN=true;S.role='';save();m.remove();view='settings';render();toast('管理者になりました');}
     catch(e){ok.disabled=false;ok.textContent=setup?'設定する':'ログイン';toast(e&&e.msg||admErr(e));}};}
 async function rotateCode(nc){if(!KEYS||!KEYS.pipePub)throw {msg:'カギの情報が読めません'};const dk=crypto.getRandomValues(new Uint8Array(32)),dkb=b64(dk),kid=(KEYS.kid||1)+1;
@@ -248,9 +253,9 @@ function bindAdminCard(){const q=s=>document.querySelector(s);if(!q('#afOpen'))r
   q('#cdEye').onclick=()=>{let c='';try{c=localStorage.getItem(CODEKEY)||'';}catch(e){}const s=q('#cdShow');s.textContent=s.textContent==='●●●●'?(c||'（この端末に保存なし）'):'●●●●';};
   q('#ghSet').onclick=()=>{const m=sheet(`<h2 style="margin-top:0">GitHubのカギ</h2><p class="note">「全員に反映」と合言葉の変更に使います。この端末の中だけに保存されます。</p><input id="ghT" type="password" autocomplete="off" placeholder="github_pat_…"><button class="btn fill big block" id="ghOk" style="margin-top:10px">保存</button><button class="btn block" id="ghNo">やめる</button>`);
     m.querySelector('#ghNo').onclick=()=>m.remove();m.querySelector('#ghOk').onclick=()=>{const v=m.querySelector('#ghT').value.trim();if(!v)return;localStorage.setItem(GHKEY,v);m.remove();render();toast('保存しました');};};
-  q('#apChg').onclick=()=>{if(!(KEYS&&KEYS.admin)){adminLoginSheet();return;}const m=sheet(`<h2 style="margin-top:0">管理者パスワードを変える</h2><label class="f">新しいパスワード</label><input id="np1" type="password" autocomplete="new-password"><label class="f">もう一度</label><input id="np2" type="password" autocomplete="new-password"><button class="btn fill big block" id="npOk" style="margin-top:10px">変える</button><button class="btn block" id="npNo">やめる</button>`);
-    m.querySelector('#npNo').onclick=()=>m.remove();m.querySelector('#npOk').onclick=async()=>{const a=m.querySelector('#np1').value;if(a.length<6||a!==m.querySelector('#np2').value){toast('6文字以上・2回同じに');return;}
-      try{const o=JSON.parse(localStorage.getItem(ADMKEY));const nk=Object.assign({},KEYS,{admin:await wrapWith(a,ub64(o.priv))});await ghPut('keys.json',JSON.stringify(nk),'管理者パスワードの変更');KEYS=nk;m.remove();toast('変えました');}catch(e){toast(admErr(e));}};};
+  q('#apChg').onclick=()=>{if(!(KEYS&&KEYS.admin)){adminLoginSheet();return;}const m=sheet(`<h2 style="margin-top:0">管理者パスワードを変える</h2><label class="f">新しいパスワード</label><input id="np1" type="password" autocomplete="new-password" placeholder="8文字以上"><label class="f">もう一度</label><input id="np2" type="password" autocomplete="new-password"><button class="btn fill big block" id="npOk" style="margin-top:10px">変える</button><button class="btn block" id="npNo">やめる</button>`);
+    m.querySelector('#npNo').onclick=()=>m.remove();m.querySelector('#npOk').onclick=async()=>{const a=m.querySelector('#np1').value;if(a.length<8||a!==m.querySelector('#np2').value){toast('8文字以上・2回同じに');return;}
+      try{const o=JSON.parse(localStorage.getItem(ADMKEY));const nk=Object.assign({},KEYS,{admin:await wrapWith(a,ub64(o.priv))});if(ghTok())nk.ghw=await wrapWith(a,new TextEncoder().encode(ghTok()));await ghPut('keys.json',JSON.stringify(nk),'管理者パスワードの変更');KEYS=nk;m.remove();toast('変えました');}catch(e){toast(admErr(e));}};};
   q('#apOut').onclick=()=>{localStorage.removeItem(ADMKEY);ADMIN=false;REAL_ADMIN=false;view='home';render();toast('管理者をやめました');};
   q('#cdChg').onclick=()=>{const m=sheet(`<h2 style="margin-top:0">合言葉を変える</h2><p class="note">全員の端末で新しい合言葉が必要になります（次に開いたとき）。決めたら現場に伝えてください。</p><label class="f">新しい合言葉</label><input id="nc1" autocomplete="off" autocapitalize="off" placeholder="例：abcd-efgh-jkmn"><label class="f">もう一度</label><input id="nc2" autocomplete="off" autocapitalize="off"><button class="btn fill big block" id="ncOk" style="margin-top:10px">変えて全員に反映</button><button class="btn block" id="ncNo">やめる</button>`);
     m.querySelector('#ncNo').onclick=()=>m.remove();m.querySelector('#ncOk').onclick=async()=>{const a=m.querySelector('#nc1').value.trim();if(normCode(a).length<8||normCode(a)!==normCode(m.querySelector('#nc2').value)){toast('8文字以上・2回同じに');return;}
@@ -426,7 +431,7 @@ const V={}, B={};
 
 /* ----- ホーム ----- */
 const ROLES={'':'すべて使う','att':'勤怠専用（入口に置く端末）','work':'作業用（出退勤を出さない）'};
-const APP_VER='11/29 23:00';   // 画面の一番下に表示（どの版で開いているか確認用）
+const APP_VER='11/29 23:10';   // 画面の一番下に表示（どの版で開いているか確認用）
 const role=()=>S.role!==undefined&&S.role!==null?S.role:(REAL_ADMIN?'':'work');   // スタッフの端末は、決めていなければ「作業用」
 function roleFoot(){return `<p class="note" style="margin:4px 0 0;text-align:center;font-size:11px">アプリの版：${APP_VER}</p><p class="note" style="margin-top:6px;text-align:center"><a href="#" id="roleBtn" style="color:inherit">この端末の役割：${esc(ROLES[role()]||ROLES[''])} ▸</a></p>`;}
 function roleSheet(){const m=sheet(`<h2 style="margin-top:0">この端末の役割</h2><p class="note">端末ごとに決めます。まちがって押すのを防ぐための設定です。</p>
