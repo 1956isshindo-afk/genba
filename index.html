@@ -436,7 +436,7 @@ const V={}, B={};
 
 /* ----- ホーム ----- */
 const ROLES={'':'すべて使う','att':'勤怠専用（入口に置く端末）','work':'作業用（出退勤を出さない）'};
-const APP_VER='11/30 12:20';   // 画面の一番下に表示（どの版で開いているか確認用）
+const APP_VER='11/30 12:40';   // 画面の一番下に表示（どの版で開いているか確認用）
 const role=()=>S.role!==undefined&&S.role!==null?S.role:(REAL_ADMIN?'':'work');   // スタッフの端末は、決めていなければ「作業用」
 function roleFoot(){return `<p class="note" style="margin:4px 0 0;text-align:center;font-size:11px">アプリの版：${APP_VER}</p><p class="note" style="margin-top:6px;text-align:center"><a href="#" id="roleBtn" style="color:inherit">この端末の役割：${esc(ROLES[role()]||ROLES[''])} ▸</a></p>`;}
 function roleSheet(){const m=sheet(`<h2 style="margin-top:0">この端末の役割</h2><p class="note">端末ごとに決めます。まちがって押すのを防ぐための設定です。</p>
@@ -753,14 +753,22 @@ function qNowText(j){const q=j.q||{};if(!Object.keys(q).length)return '';const g
   {const ps=partsOf(j);if(ps.length)return ps.map((p,i)=>q['mq'+i]!==undefined?(ps.length>1?p:'')+q['mq'+i]+'個':'').filter(Boolean).join('・');}
   return (q.mq0!==undefined?q.mq0+'個':'')+(q.mBad&&q.mBad!=='0'?`（不良${q.mBad}）`:'');}
 function qtyFields(j){const g=j.part.split('｜')[0];const q=j.q||{};const num=(id,ph)=>`<input id="${id}" class="mq" type="number" inputmode="numeric" min="0" placeholder="${ph||''}" value="${esc(q[id]||'')}">`;
-  {const ps=partsOf(j);if(ps.length)return ps.map((p,i)=>`<label class="f">${esc(p)}の作業数（${g==='前加工'?'枚・':''}個）</label>${num('mq'+i)}`).join('');}
-  if(g==='前加工')return `<label class="f">作業数（枚・個）</label>${num('mq0')}`;
+  if(g==='前加工'){const ps=partsOf(j);const lot=(caseBy(j.caseKey)||{}).qty;if(!ps.length)return '<p class="note" style="color:var(--warn);font-weight:700">↑ 部品を選ぶと、数を入れる欄が出ます</p>';
+    return ps.map((p,i)=>{const pv=p==='全体'?0:prevPart(j,p);return `<label class="f">${esc(p)}：今回できた数（個）${pv||lot?`<span class="note" style="font-weight:400">　これまで ${pv.toLocaleString()}個${lot?'／ロット '+esc(String(lot))+'個':''}</span>`:''}</label>${num('mq'+i)}`;}).join('');}
+  {const ps=partsOf(j);if(ps.length)return ps.map((p,i)=>`<label class="f">${esc(p)}の作業数（個）</label>${num('mq'+i)}`).join('');}
   if(g==='セット')return `<label class="f">セットできた数（個）</label>${num('mq0')}<label class="f">足りない・不良（個）</label>${num('mBad','0')}`;
   if(g==='検品・梱包')return `<label class="f">良品数（個）</label>${num('mq0')}<label class="f">不良（個）</label>${num('mBad','0')}`;
   return '';}
 function prevDone(j){const dm=(DATA.done||{})[j.caseKey]?.['@'+j.part]||{};let n=Object.values(dm).reduce((a,v)=>a+(+v||0),0);
   const t0=DATA.updated?new Date(DATA.updated.replace(' ','T')+':00').getTime():0;
   (S.doneLog||[]).filter(x=>x.key===j.caseKey&&x.part===j.part&&x.t>t0&&x.id!==j.id).forEach(x=>{if(/^\d+$/.test(String(x.q)))n+=+x.q;});return n;}
+function prevPart(j,pt){const G=j.part.split('｜'),base=G[0]+'｜'+G[1];const dm=(DATA.done||{})[j.caseKey]?.['@'+base+'｜'+pt]||{};let n=Object.values(dm).reduce((a,v)=>a+(+v||0),0);
+  const t0=DATA.updated?new Date(DATA.updated.replace(' ','T')+':00').getTime():0;
+  (S.doneLog||[]).filter(x=>x.key===j.caseKey&&x.t>t0&&x.id!==j.id&&(x.part||'').startsWith(base+'｜')).forEach(x=>{const ps=x.part.split('｜')[2].split('・');if(!ps.includes(pt))return;const qs=String(x.q);
+    const m=qs.match(new RegExp(pt.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(\\d+)'));if(m)n+=+m[1];else if(ps.length===1&&/^\d+$/.test(qs))n+=+qs;});return n;}
+function ppChips(j){const c=caseBy(j.caseKey);const {hp}=c?casePlan(c,{}):{hp:{}};const L=[...new Set(Object.keys(hp).concat(cfg('hariParts')))].concat('全体');const cur=partsOf(j);
+  return `<label class="f">どの部品の数？（一緒にやった部品は全部選ぶ）</label><div class="chips">${L.map(x=>`<div class="chip ${cur.includes(x)?'on':''}" data-fpp="${esc(x)}">${esc(x)}</div>`).join('')}</div>
+  <p class="note" style="margin:4px 0 0">数は<b>できたパーツの個数</b>で入れます（1枚から2個取れたら2個）。部品ごとに別々に入れます。</p>`;}
 function totBox(j){return `<div id="mTotBox" style="margin-top:10px;background:#f3f7f4;border:2px solid #cfe3d6;border-radius:12px;padding:10px">
   <div class="note" style="color:var(--ink)">この工程のこれまでの記録：<b id="mPrev">${prevDone(j)}</b>個${j.qty?`／ロット ${esc(j.qty)}個`:''}</div>
   <label class="f" style="margin-top:6px">このロットで合計いくつ終わった？</label><input id="mTot" type="number" inputmode="numeric" min="0" placeholder="合計を入れると今回の数が自動で入ります">
@@ -783,12 +791,13 @@ function finishJob(j0,endAt){const j=JSON.parse(JSON.stringify(j0));
    <div>時間</div><div id="mTm"></div><div>人時</div><div><b id="mMH"></b></div></div>${/^貼り｜/.test(j.part)?`<label class="f">貼り方</label><div class="chips">${cfg('hariMethods').map(x=>`<div class="chip ${j.part.split('｜')[2]===x?'on':''}" data-fm="${esc(x)}">${esc(x)}</div>`).join('')}</div><p class="note" style="margin:4px 0 0">途中で変えたときは、長くやった方を選んで「数のメモ」に「途中から○○」と書いてください。</p>`:''}<div id="mPace"></div>
    ${pzNet(j,end)>3600000?`<p class="note" style="color:var(--warn);font-weight:700;margin:6px 0 0">中断が ${Math.round(pzNet(j,end)/60000)}分 あります。再開の押し忘れなら、メモに本当の時間を書いてください。</p>`:''}
    ${j.late?`<p class="note">あとから入力（${md(ymd(j.startAt))}）</p>`:`<details style="margin-top:8px"><summary class="note" style="font-size:15px">終了時刻を直す（完了の押し忘れ）</summary><input type="time" id="mEnd" style="margin-top:8px"><p class="note">本当に終わった時刻を入れてください。</p></details>`}
-   ${partsOf(j).length<2&&/^(貼り|前加工|セット|検品・梱包)/.test(j.part)?totBox(j):''}${qtyFields(j)}<label class="f">数のメモ（任意）</label><input id="mQMemo" placeholder="例：数え直して+20個／前日分を含む">
+   ${/^前加工/.test(j.part)?ppChips(j)+`<div id="mQF">${qtyFields(j)}</div>`:(partsOf(j).length<2&&/^(貼り|セット|検品・梱包)/.test(j.part)?totBox(j):'')+qtyFields(j)}<label class="f">数のメモ（任意）</label><input id="mQMemo" placeholder="例：数え直して+20個／前日分を含む">
    <p id="mQErr" style="display:none;color:#c0392b;font-weight:900;margin:6px 0 0"></p>${j.pre?`<p class="note" style="color:var(--ink)">記録を始める前の ${j.pre}個 も含めた、今日できた合計を入れてね。</p>`:''}
 
    <details style="margin-top:12px"><summary class="note" style="font-size:15px">メモを書く（任意）</summary><input id="mMemo" placeholder="例：糊の乾き待ちで30分止まった" style="margin-top:8px"></details>
    <button class="btn fill big block" id="mOk">記録して送る</button><button class="btn block" id="mNo">作業に戻る</button>`);
-  let ak='+',an=1,am=30;let FM=/^貼り｜/.test(j.part)?(j.part.split('｜')[2]||''):'';m.querySelectorAll('[data-fm]').forEach(x=>x.onclick=()=>{FM=x.dataset.fm;m.querySelectorAll('[data-fm]').forEach(y=>y.classList.toggle('on',y===x));});
+  let ak='+',an=1,am=30;m.querySelectorAll('[data-fpp]').forEach(x=>x.onclick=()=>{const G=j.part.split('｜');let a=partsOf(j);const v=x.dataset.fpp;a=v==='全体'?(a.includes('全体')?[]:['全体']):(a.includes(v)?a.filter(y=>y!==v):a.filter(y=>y!=='全体').concat(v));j.part=G[0]+'｜'+G[1]+(a.length?'｜'+a.join('・'):'');j.nparts=a.length||1;m.querySelectorAll('[data-fpp]').forEach(y=>y.classList.toggle('on',a.includes(y.dataset.fpp)));const keep={};m.querySelectorAll('#mQF input').forEach(e=>keep[e.id]=e.value);m.querySelector('#mQF').innerHTML=qtyFields(j);});
+  let FM=/^貼り｜/.test(j.part)?(j.part.split('｜')[2]||''):'';m.querySelectorAll('[data-fm]').forEach(x=>x.onclick=()=>{FM=x.dataset.fm;m.querySelectorAll('[data-fm]').forEach(y=>y.classList.toggle('on',y===x));});
   const mh=()=>r2(wm/3600000*n+adj.reduce((a,x)=>a+(x.k==='+'?1:-1)*x.n*x.m/60,0));
   const upd=()=>{const P=pace(j),pe=m.querySelector('#mPace');if(P&&pe&&!j.partial){const d=Math.round(P.eff-wm/60000);pe.innerHTML=d>=0?`<div style="margin-top:8px;background:#e3f4ea;border:2px solid #2e8b57;border-radius:12px;padding:8px;text-align:center;color:#1e6b41;font-weight:900;font-size:19px">👍 予定より 約${d}分早く終わりました！</div>`:`<div style="margin-top:8px;background:#fdecea;border:2px solid #d0342c;border-radius:12px;padding:8px;text-align:center;color:#b3261e;font-weight:900;font-size:19px">予定より 約${-d}分オーバー</div><p class="note" style="text-align:center">原因（段取り・材料・人数など）をメモに残すと次に活かせます</p>`;}
   m.querySelector('#mMH').textContent=mh()+' 人時';m.querySelector('#mTm').innerHTML=`${hm(j.startAt)}〜${hm(end)}／実作業 <b>${r1(wm/60000)}分</b>`;};
@@ -805,7 +814,7 @@ function finishJob(j0,endAt){const j=JSON.parse(JSON.stringify(j0));
   upd();
   if(j.late)m.querySelector('#mNo').textContent='やめる';
   m.querySelector('#mNo').onclick=()=>m.remove();
-  m.querySelector('#mOk').onclick=()=>{if(/^貼り｜/.test(j.part)){if(!FM){toast('貼り方を選んでください');return;}const G=j.part.split('｜');j.part=G[0]+'｜'+G[1]+'｜'+FM;}const qs=[...m.querySelectorAll('input[id^="mq"]')].filter(e=>/^mq\d+$/.test(e.id));const er=m.querySelector('#mQErr');const qm=(m.querySelector('#mQMemo').value||'').trim();
+  m.querySelector('#mOk').onclick=()=>{if(/^前加工/.test(j.part)&&!partsOf(j).length){toast('どの部品の数か選んでください');return;}if(/^貼り｜/.test(j.part)){if(!FM){toast('貼り方を選んでください');return;}const G=j.part.split('｜');j.part=G[0]+'｜'+G[1]+'｜'+FM;}const qs=[...m.querySelectorAll('input[id^="mq"]')].filter(e=>/^mq\d+$/.test(e.id));const er=m.querySelector('#mQErr');const qm=(m.querySelector('#mQMemo').value||'').trim();
     if(qs.some(e=>e.value.trim()==='')){er.style.display='block';er.textContent='⚠ 個数が入っていません。できた数を入れてください（できなかったときは 0 と入れて、数のメモに理由を）。';qs.find(e=>e.value.trim()==='').focus();return;}
     if(qs.some(e=>+e.value===0)&&!qm){er.style.display='block';er.textContent='⚠ 0個のときは、数のメモに理由を書いてください。';m.querySelector('#mQMemo').focus();return;}
     if(j.late)wm=work(j,end);wl();
