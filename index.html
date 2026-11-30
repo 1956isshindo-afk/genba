@@ -123,6 +123,8 @@ const BUILTIN = {
   workStart: '08:30', breaks: ['12:00-13:00'],
   preProcs: ['断裁','ハス切','罫線','箔押し','抜き','隅留','レーザー','プロッター','その他'],
   hariParts: ['ミ','フタ','中箱','仕切り','表紙','内貼り','貼合','底貼り','台紙貼り'],
+  preParts: ['蓋','身','インロー','表紙','側面','仕切り','枠'],
+  preMats: ['紙','生地'],
   hariMethods: ['手加工','クルミ機','ラッパー','自動表紙','ハイエンド加工'],
   profiles: {}, places:['トイレ','休憩室','作業場','事務所','外回り'], defectUrl:'',                                // 名前ごとの勤務時間 {type,start,end,breaks}
   photo: {}, paperLocs:['棚1','棚2','棚3','パレット']
@@ -142,11 +144,11 @@ const TOKENS = {QQKIND:'種別',QQRID:'記録ID',QQDATE:'日付',QQNAME:'入力�
 /* ---------- 保存 ---------- */
 const KEY='isshindo_field_v2';
 let S; try{S=JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){}
-S=Object.assign({name:'',staff:null,machines:null,forms:null,workStart:null,breaks:null,preProcs:null,paperLocs:null,hariParts:null,hariMethods:null,profiles:null,lastMethod:'',extraCases:[],
+S=Object.assign({name:'',staff:null,machines:null,forms:null,workStart:null,breaks:null,preProcs:null,paperLocs:null,hariParts:null,preParts:null,preMats:null,hariMethods:null,profiles:null,lastMethod:'',extraCases:[],
   jobs:[],unsent:[],att:{},maint:[],weights:[],photos:[],packs:[]},S||{});
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{});}catch(e){}
 if(!S.born){S.born=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
-const SHARED_KEYS=['paperLocs','staff','machines','preProcs','hariParts','hariMethods','profiles','cartons','forms','photo','places','defectUrl','packSpecs','packOpt','kaizenDone','kaizenGoal','aliases'];
+const SHARED_KEYS=['paperLocs','staff','machines','preProcs','preParts','preMats','hariParts','hariMethods','profiles','cartons','forms','photo','places','defectUrl','packSpecs','packOpt','kaizenDone','kaizenGoal','aliases'];
 let CONF={},confState='loading',ADMIN=null,ART=null,REAL_ADMIN=false;
 const has=v=>v!==null&&v!==undefined;
 const cfg=k=>{if(SHARED_KEYS.includes(k)){if(ADMIN&&has(S[k]))return S[k];if(has(CONF[k]))return CONF[k];}return has(S[k])?S[k]:BUILTIN[k];};
@@ -436,7 +438,7 @@ const V={}, B={};
 
 /* ----- ホーム ----- */
 const ROLES={'':'すべて使う','att':'勤怠専用（入口に置く端末）','work':'作業用（出退勤を出さない）'};
-const APP_VER='11/30 12:40';   // 画面の一番下に表示（どの版で開いているか確認用）
+const APP_VER='11/30 13:00';   // 画面の一番下に表示（どの版で開いているか確認用）
 const role=()=>S.role!==undefined&&S.role!==null?S.role:(REAL_ADMIN?'':'work');   // スタッフの端末は、決めていなければ「作業用」
 function roleFoot(){return `<p class="note" style="margin:4px 0 0;text-align:center;font-size:11px">アプリの版：${APP_VER}</p><p class="note" style="margin-top:6px;text-align:center"><a href="#" id="roleBtn" style="color:inherit">この端末の役割：${esc(ROLES[role()]||ROLES[''])} ▸</a></p>`;}
 function roleSheet(){const m=sheet(`<h2 style="margin-top:0">この端末の役割</h2><p class="note">端末ごとに決めます。まちがって押すのを防ぐための設定です。</p>
@@ -523,7 +525,7 @@ V.nippo=()=>{
       return `<div class="case ${on?'on':''}"><div class="cl">${esc(c.client)}${c.due?`・納期 ${md(c.due)}`:''}</div>
        <div class="it">${esc(c.item||'（品名なし）')}</div><div class="meta">${c.qty?esc(c.qty)+'個':''}${c.split?'・分納'+esc(c.split):''}${c.form?'・'+esc(c.form):''}</div>
        <div class="pchips">${GROUPS.filter(G=>G!=='段ボール'||ui.mode==='all'||g[G]||(c.parts||[]).some(p=>grpOf(p.part,p.work,p.group)==='段ボール')||(on&&sel.grp===G)).map(G=>`<div class="pchip ${g[G]?'today':''} ${on&&sel.grp===G?'on':''}" data-key="${esc(c.key)}" data-grp="${G}">${G}${showPlan(g[G])}</div>`).join('')}</div>
-       ${on&&sel.grp==='前加工'?`<div class="note" style="margin:10px 0 6px">前加工の作業</div><div class="chips">${cfg('preProcs').map(x=>`<div class="chip ${sel.sub===x?'on':''}" data-sub="${esc(x)}">${esc(x)}</div>`).join('')}</div>${sel.sub&&hparts.length?`<div class="note" style="margin:10px 0 6px">どの部品？（フタ・ミ・仕切りなど、一緒にやる分を全部選ぶ → 完了のとき部品ごとに数を入れられます）</div><div class="chips">${hparts.map(x=>`<div class="chip ${(sel.pp||[]).includes(x)?'on':''}" data-pp="${esc(x)}">${esc(x)}</div>`).join('')}</div>`:''}`:''}
+       ${on&&sel.grp==='前加工'?`<div class="note" style="margin:10px 0 6px">前加工の作業</div><div class="chips">${cfg('preProcs').map(x=>`<div class="chip ${sel.sub===x?'on':''}" data-sub="${esc(x)}">${esc(x)}</div>`).join('')}</div>${sel.sub?`<div class="note" style="margin:10px 0 6px">どの部品？（一緒にやる分を全部選ぶ。素材・手入力は完了のときでもOK）</div><div class="chips">${cfg('preParts').map(x=>`<div class="chip ${(sel.pp||[]).includes(x)?'on':''}" data-pp="${esc(x)}">${esc(x)}</div>`).join('')}</div>`:''}`:''}
        ${on&&sel.grp==='貼り'?`<div class="note" style="margin:10px 0 6px">貼る部品（続けてやる分は全部選ぶ）</div><div class="chips">${hparts.map(x=>`<div class="chip ${(sel.subs||[]).includes(x)?'on':''}" data-sub="${esc(x)}">${esc(x)}${showPlan(hp[x])}</div>`).join('')}</div>
         <div class="note" style="margin:10px 0 6px">貼り方（今選ばなくてOK。完了のときに選べます）</div><div class="chips">${cfg('hariMethods').map(x=>`<div class="chip ${sel.meth===x?'on':''}" data-meth="${esc(x)}">${esc(x)}</div>`).join('')}</div>`:''}
        </div>`;}).join('')
@@ -766,8 +768,12 @@ function prevPart(j,pt){const G=j.part.split('｜'),base=G[0]+'｜'+G[1];const d
   const t0=DATA.updated?new Date(DATA.updated.replace(' ','T')+':00').getTime():0;
   (S.doneLog||[]).filter(x=>x.key===j.caseKey&&x.t>t0&&x.id!==j.id&&(x.part||'').startsWith(base+'｜')).forEach(x=>{const ps=x.part.split('｜')[2].split('・');if(!ps.includes(pt))return;const qs=String(x.q);
     const m=qs.match(new RegExp(pt.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(\\d+)'));if(m)n+=+m[1];else if(ps.length===1&&/^\d+$/.test(qs))n+=+qs;});return n;}
-function ppChips(j){const c=caseBy(j.caseKey);const {hp}=c?casePlan(c,{}):{hp:{}};const L=[...new Set(Object.keys(hp).concat(cfg('hariParts')))].concat('全体');const cur=partsOf(j);
-  return `<label class="f">どの部品の数？（一緒にやった部品は全部選ぶ）</label><div class="chips">${L.map(x=>`<div class="chip ${cur.includes(x)?'on':''}" data-fpp="${esc(x)}">${esc(x)}</div>`).join('')}</div>
+const ppSplit=n=>{const m=String(n).match(/^(.+?)(?:\((.+)\))?$/);return {b:m[1],m:m[2]||''};};
+function ppState(j){const cur=partsOf(j).map(ppSplit);return {bases:cur.map(x=>x.b),mat:(cur.find(x=>x.m)||{}).m||''};}
+function ppChips(j){const st=ppState(j);const L=[...new Set(cfg('preParts').concat(st.bases.filter(x=>x!=='全体')))].concat('全体');
+  return `<label class="f">どの部品の数？（一緒にやった部品は全部選ぶ）</label><div class="chips">${L.map(x=>`<div class="chip ${st.bases.includes(x)?'on':''}" data-fpp="${esc(x)}">${esc(x)}</div>`).join('')}</div>
+  <div style="display:flex;gap:6px;margin-top:6px"><input id="fppIn" placeholder="ほかの部品（手入力）" style="flex:1"><button class="btn sm" id="fppAdd" type="button">追加</button></div>
+  <div class="note" style="margin:8px 0 4px">素材</div><div class="chips">${cfg('preMats').concat('なし').map(x=>`<div class="chip ${(st.mat||'なし')===x?'on':''}" data-fmat="${esc(x)}">${esc(x)}</div>`).join('')}</div>
   <p class="note" style="margin:4px 0 0">数は<b>できたパーツの個数</b>で入れます（1枚から2個取れたら2個）。部品ごとに別々に入れます。</p>`;}
 function totBox(j){return `<div id="mTotBox" style="margin-top:10px;background:#f3f7f4;border:2px solid #cfe3d6;border-radius:12px;padding:10px">
   <div class="note" style="color:var(--ink)">この工程のこれまでの記録：<b id="mPrev">${prevDone(j)}</b>個${j.qty?`／ロット ${esc(j.qty)}個`:''}</div>
@@ -791,12 +797,17 @@ function finishJob(j0,endAt){const j=JSON.parse(JSON.stringify(j0));
    <div>時間</div><div id="mTm"></div><div>人時</div><div><b id="mMH"></b></div></div>${/^貼り｜/.test(j.part)?`<label class="f">貼り方</label><div class="chips">${cfg('hariMethods').map(x=>`<div class="chip ${j.part.split('｜')[2]===x?'on':''}" data-fm="${esc(x)}">${esc(x)}</div>`).join('')}</div><p class="note" style="margin:4px 0 0">途中で変えたときは、長くやった方を選んで「数のメモ」に「途中から○○」と書いてください。</p>`:''}<div id="mPace"></div>
    ${pzNet(j,end)>3600000?`<p class="note" style="color:var(--warn);font-weight:700;margin:6px 0 0">中断が ${Math.round(pzNet(j,end)/60000)}分 あります。再開の押し忘れなら、メモに本当の時間を書いてください。</p>`:''}
    ${j.late?`<p class="note">あとから入力（${md(ymd(j.startAt))}）</p>`:`<details style="margin-top:8px"><summary class="note" style="font-size:15px">終了時刻を直す（完了の押し忘れ）</summary><input type="time" id="mEnd" style="margin-top:8px"><p class="note">本当に終わった時刻を入れてください。</p></details>`}
-   ${/^前加工/.test(j.part)?ppChips(j)+`<div id="mQF">${qtyFields(j)}</div>`:(partsOf(j).length<2&&/^(貼り|セット|検品・梱包)/.test(j.part)?totBox(j):'')+qtyFields(j)}<label class="f">数のメモ（任意）</label><input id="mQMemo" placeholder="例：数え直して+20個／前日分を含む">
+   ${/^前加工/.test(j.part)?`<div id="mPP">${ppChips(j)}</div><div id="mQF">${qtyFields(j)}</div>`:(partsOf(j).length<2&&/^(貼り|セット|検品・梱包)/.test(j.part)?totBox(j):'')+qtyFields(j)}<label class="f">数のメモ（任意）</label><input id="mQMemo" placeholder="例：数え直して+20個／前日分を含む">
    <p id="mQErr" style="display:none;color:#c0392b;font-weight:900;margin:6px 0 0"></p>${j.pre?`<p class="note" style="color:var(--ink)">記録を始める前の ${j.pre}個 も含めた、今日できた合計を入れてね。</p>`:''}
 
    <details style="margin-top:12px"><summary class="note" style="font-size:15px">メモを書く（任意）</summary><input id="mMemo" placeholder="例：糊の乾き待ちで30分止まった" style="margin-top:8px"></details>
    <button class="btn fill big block" id="mOk">記録して送る</button><button class="btn block" id="mNo">作業に戻る</button>`);
-  let ak='+',an=1,am=30;m.querySelectorAll('[data-fpp]').forEach(x=>x.onclick=()=>{const G=j.part.split('｜');let a=partsOf(j);const v=x.dataset.fpp;a=v==='全体'?(a.includes('全体')?[]:['全体']):(a.includes(v)?a.filter(y=>y!==v):a.filter(y=>y!=='全体').concat(v));j.part=G[0]+'｜'+G[1]+(a.length?'｜'+a.join('・'):'');j.nparts=a.length||1;m.querySelectorAll('[data-fpp]').forEach(y=>y.classList.toggle('on',a.includes(y.dataset.fpp)));const keep={};m.querySelectorAll('#mQF input').forEach(e=>keep[e.id]=e.value);m.querySelector('#mQF').innerHTML=qtyFields(j);});
+  let ak='+',an=1,am=30;const ppSet=(bases,mat)=>{const G=j.part.split('｜');const a=bases.map(x=>mat&&x!=='全体'?x+'('+mat+')':x);j.part=G[0]+'｜'+G[1]+(a.length?'｜'+a.join('・'):'');j.nparts=a.length||1;
+    const keep={};m.querySelectorAll('#mQF input').forEach(e=>keep[e.id]=e.value);const box=m.querySelector('#mPP');if(box){box.innerHTML=ppChips(j);bindPP();}m.querySelector('#mQF').innerHTML=qtyFields(j);};
+  const bindPP=()=>{m.querySelectorAll('[data-fpp]').forEach(x=>x.onclick=()=>{const st=ppState(j);let a=st.bases;const v=x.dataset.fpp;a=v==='全体'?(a.includes('全体')?[]:['全体']):(a.includes(v)?a.filter(y=>y!==v):a.filter(y=>y!=='全体').concat(v));ppSet(a,st.mat);});
+    m.querySelectorAll('[data-fmat]').forEach(x=>x.onclick=()=>{const st=ppState(j);ppSet(st.bases,x.dataset.fmat==='なし'?'':x.dataset.fmat);});
+    const ad=m.querySelector('#fppAdd');if(ad)ad.onclick=()=>{const v=(m.querySelector('#fppIn').value||'').replace(/[\s　・｜()（）]+/g,'');if(!v)return;const st=ppState(j);if(!st.bases.includes(v))ppSet(st.bases.filter(y=>y!=='全体').concat(v),st.mat);};};
+  bindPP();
   let FM=/^貼り｜/.test(j.part)?(j.part.split('｜')[2]||''):'';m.querySelectorAll('[data-fm]').forEach(x=>x.onclick=()=>{FM=x.dataset.fm;m.querySelectorAll('[data-fm]').forEach(y=>y.classList.toggle('on',y===x));});
   const mh=()=>r2(wm/3600000*n+adj.reduce((a,x)=>a+(x.k==='+'?1:-1)*x.n*x.m/60,0));
   const upd=()=>{const P=pace(j),pe=m.querySelector('#mPace');if(P&&pe&&!j.partial){const d=Math.round(P.eff-wm/60000);pe.innerHTML=d>=0?`<div style="margin-top:8px;background:#e3f4ea;border:2px solid #2e8b57;border-radius:12px;padding:8px;text-align:center;color:#1e6b41;font-weight:900;font-size:19px">👍 予定より 約${d}分早く終わりました！</div>`:`<div style="margin-top:8px;background:#fdecea;border:2px solid #d0342c;border-radius:12px;padding:8px;text-align:center;color:#b3261e;font-weight:900;font-size:19px">予定より 約${-d}分オーバー</div><p class="note" style="text-align:center">原因（段取り・材料・人数など）をメモに残すと次に活かせます</p>`;}
@@ -1387,7 +1398,7 @@ V.settings=()=>{if(!ADMIN){view='home';return V.home();}const t=ui.tab||'staff';
     <div class="note" style="margin-top:8px">休憩（自動で引く）</div><div class="chips c2">${['12:00-13:00','12:00-12:45','10:00-10:15','15:00-15:15'].map(x=>`<div class="chip ${pf.breaks.includes(x)?'on':''}" data-pb="${x}">${x}</div>`).join('')}</div></div>`:''}`).join('')||'<p class="note">まだいません。</p>'}
    <div class="addrow"><input id="add_staff" placeholder="追加する名前"><button class="btn fill sm" data-add="staff">追加</button></div>
    <p class="note">名前をタップすると勤務時間を設定できます（正社員 8:30〜17:30／パートは人ごと）。</p></div>`;}
- if(t==='proc')body=lst('preProcs','前加工の作業')+lst('hariParts','貼りの部品')+lst('hariMethods','貼り方')+`<div class="card"><h2>紙の置き場</h2>${cfg('paperLocs').map((n,i)=>`<div class="li"><span class="t">${esc(n)}</span><button class="btn sm" data-plren="${i}">名前を変える</button><button class="x" data-del="paperLocs:${i}">×</button></div>`).join('')}
+ if(t==='proc')body=lst('preProcs','前加工の作業')+lst('preParts','前加工の部品')+lst('preMats','前加工の素材（紙・生地など）')+lst('hariParts','貼りの部品')+lst('hariMethods','貼り方')+`<div class="card"><h2>紙の置き場</h2>${cfg('paperLocs').map((n,i)=>`<div class="li"><span class="t">${esc(n)}</span><button class="btn sm" data-plren="${i}">名前を変える</button><button class="x" data-del="paperLocs:${i}">×</button></div>`).join('')}
    <div class="addrow"><input id="add_paperLocs" placeholder="追加する置き場（例：棚4）"><button class="btn fill sm" data-add="paperLocs">追加</button></div>
    <p class="note">名前を変えると、その置き場にある紙もまとめて新しい名前になります（台帳にも反映）。</p></div>`;
  if(t==='mc')body=lst('machines','機械');
