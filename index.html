@@ -431,7 +431,7 @@ const V={}, B={};
 
 /* ----- ホーム ----- */
 const ROLES={'':'すべて使う','att':'勤怠専用（入口に置く端末）','work':'作業用（出退勤を出さない）'};
-const APP_VER='11/29 23:55';   // 画面の一番下に表示（どの版で開いているか確認用）
+const APP_VER='11/30 12:00';   // 画面の一番下に表示（どの版で開いているか確認用）
 const role=()=>S.role!==undefined&&S.role!==null?S.role:(REAL_ADMIN?'':'work');   // スタッフの端末は、決めていなければ「作業用」
 function roleFoot(){return `<p class="note" style="margin:4px 0 0;text-align:center;font-size:11px">アプリの版：${APP_VER}</p><p class="note" style="margin-top:6px;text-align:center"><a href="#" id="roleBtn" style="color:inherit">この端末の役割：${esc(ROLES[role()]||ROLES[''])} ▸</a></p>`;}
 function roleSheet(){const m=sheet(`<h2 style="margin-top:0">この端末の役割</h2><p class="note">端末ごとに決めます。まちがって押すのを防ぐための設定です。</p>
@@ -499,11 +499,11 @@ V.nippo=()=>{
   const jobs=S.jobs.map(j=>{const pl=j.plan?`予定 ${esc(j.plan)}${/^[\d.]+$/.test(j.plan)?'h':''}・`:'';return `<div class="card job">
    <div class="ttl">${esc(j.item||j.caseKey||'—')} ／ ${esc(j.part)}</div>
    <div class="note">${esc(j.client||'')}</div>
-   <div class="st ${j.pauseStart?'p':''}">${j.pauseStart?'中断中':'作業中'}・${esc(curW(j).join('・'))}（${curW(j).length}人）${(j.wlog||[]).length?'<small style="color:var(--sub)">（途中で入れ替えあり）</small>':''}</div>
+   ${j.pauseStart&&Date.now()-j.pauseStart>3600000?`<div style="background:#fff3e0;color:#b45309;border-radius:10px;padding:8px 10px;margin:6px 0;font-weight:700">⏸ ${Math.round((Date.now()-j.pauseStart)/60000)}分 中断中です。作業に戻っていたら「再開」を押してね</div>`:''}<div class="st ${j.pauseStart?'p':''}">${j.pauseStart?'中断中':'作業中'}・${esc(curW(j).join('・'))}（${curW(j).length}人）${(j.wlog||[]).length?'<small style="color:var(--sub)">（途中で入れ替えあり）</small>':''}</div>
    <div class="timer" data-tm="${j.id}">${hms(work(j,now))}</div>${paceHtml(j,now)}
    <div class="note" data-pz="${j.id}" style="color:var(--ink);font-weight:600">${pl}開始 ${hm(j.startAt)}・中断 ${hms(paused(j,now))}</div>
    ${jobMeta(j)?`<div class="qnow">${jobMeta(j)}</div>`:''}
-   <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0"><button class="btn sm" data-swap="${j.id}">👥 人の入れ替え</button><button class="btn sm" data-mid="${j.id}">⏪ 途中から記録・開始を直す</button>${j.caseKey!=='（案件以外）'?`<button class="btn sm" data-edit="${j.id}">✏️ 工程を直す</button>`:''}${/^前加工｜/.test(j.part)&&j.caseKey!=='（案件以外）'?`<button class="btn sm" data-psw="${j.id}">🔀 部品を切り替える</button>`:''}${/^検品・梱包/.test(j.part)?`<button class="btn sm" data-go="pack">📦 入れ方見本</button>`:''}${(j.kakeOut||[]).length?`<span class="note" style="align-self:center">掛け持ち（ついで）：${esc(j.kakeOut.join('・'))}</span>`:''}</div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0"><button class="btn sm" data-swap="${j.id}">👥 人の入れ替え</button><button class="btn sm" data-mid="${j.id}">⏪ 途中から記録・開始を直す</button>${j.caseKey!=='（案件以外）'?`<button class="btn sm" data-edit="${j.id}">✏️ 工程を直す</button>`:''}${/^前加工｜/.test(j.part)&&j.caseKey!=='（案件以外）'?`<button class="btn sm" data-psw="${j.id}">🔀 部品を切り替える</button>`:''}${/^貼り｜/.test(j.part)?`<button class="btn sm" data-msw="${j.id}">🔀 貼り方を変える</button>`:''}${/^検品・梱包/.test(j.part)?`<button class="btn sm" data-go="pack">📦 入れ方見本</button>`:''}${(j.kakeOut||[]).length?`<span class="note" style="align-self:center">掛け持ち（ついで）：${esc(j.kakeOut.join('・'))}</span>`:''}</div>
    ${j.pre?`<div class="note" style="color:var(--ink)">開始前に ${j.pre}個 済み（今日の目標から引いています）</div>`:''}
    <div class="btns">${j.pauseStart?`<button class="btn fill" data-resume="${j.id}">再開</button>`:`<button class="btn warn" data-pause="${j.id}">中断</button>`}
     <button class="btn" data-finish="${j.id}">完了</button><button class="btn sm" data-cancel="${j.id}" style="margin-left:auto;border-color:#bbb;color:#888">取消</button></div></div>`;}).join('');
@@ -520,7 +520,7 @@ V.nippo=()=>{
        <div class="pchips">${GROUPS.filter(G=>G!=='段ボール'||ui.mode==='all'||g[G]||(c.parts||[]).some(p=>grpOf(p.part,p.work,p.group)==='段ボール')||(on&&sel.grp===G)).map(G=>`<div class="pchip ${g[G]?'today':''} ${on&&sel.grp===G?'on':''}" data-key="${esc(c.key)}" data-grp="${G}">${G}${showPlan(g[G])}</div>`).join('')}</div>
        ${on&&sel.grp==='前加工'?`<div class="note" style="margin:10px 0 6px">前加工の作業</div><div class="chips">${cfg('preProcs').map(x=>`<div class="chip ${sel.sub===x?'on':''}" data-sub="${esc(x)}">${esc(x)}</div>`).join('')}</div>${sel.sub&&hparts.length?`<div class="note" style="margin:10px 0 6px">どの部品？（任意・一緒にやる分は全部。数を部品ごとに入れられます）</div><div class="chips">${hparts.map(x=>`<div class="chip ${(sel.pp||[]).includes(x)?'on':''}" data-pp="${esc(x)}">${esc(x)}</div>`).join('')}</div>`:''}`:''}
        ${on&&sel.grp==='貼り'?`<div class="note" style="margin:10px 0 6px">貼る部品（続けてやる分は全部選ぶ）</div><div class="chips">${hparts.map(x=>`<div class="chip ${(sel.subs||[]).includes(x)?'on':''}" data-sub="${esc(x)}">${esc(x)}${showPlan(hp[x])}</div>`).join('')}</div>
-        <div class="note" style="margin:10px 0 6px">貼り方</div><div class="chips">${cfg('hariMethods').map(x=>`<div class="chip ${sel.meth===x?'on':''}" data-meth="${esc(x)}">${esc(x)}</div>`).join('')}</div>`:''}
+        <div class="note" style="margin:10px 0 6px">貼り方（今選ばなくてOK。完了のときに選べます）</div><div class="chips">${cfg('hariMethods').map(x=>`<div class="chip ${sel.meth===x?'on':''}" data-meth="${esc(x)}">${esc(x)}</div>`).join('')}</div>`:''}
        </div>`;}).join('')
       :`<p class="note">この日の予定はありません。</p>`)}
    <p class="note">工程をタップ →（前加工・貼りは作業を選ぶ）→ 下に開始ボタンが出ます。緑の枠は受注一覧に予定がある工程です。</p></div>
@@ -537,6 +537,7 @@ function brkInts(s0,e0){const out=[];for(let d=new Date(ymd(s0)+'T00:00:00').get
   (cfg('breaks')||[]).forEach(b=>{const [x,y]=String(b).split('-');if(!x||!y)return;const w1=new Date(ds+'T'+x+':00').getTime(),w2=new Date(ds+'T'+y+':00').getTime();if(w2>w1)out.push([w1,w2]);});}return out;}
 const pzInts=(j,n)=>(j.pz||[]).concat(j.pauseStart?[[j.pauseStart,n]]:[]);
 const extraPause=j=>Math.max(0,(j.pausedMs||0)-(j.pz||[]).reduce((a,p)=>a+Math.max(0,p[1]-p[0]),0)); // 区間の記録がない中断（あとから入力など）＝休憩以外の中断
+const pzNet=(j,n)=>Math.max(0,unionLen(brkInts(j.startAt,n).concat(pzInts(j,n)),j.startAt,n)-unionLen(brkInts(j.startAt,n),j.startAt,n))+extraPause(j);
 const paused=(j,n)=>unionLen(pzInts(j,n),j.startAt,n)+extraPause(j);
 const brk=(j,n)=>unionLen(brkInts(j.startAt,n).concat(pzInts(j,n)),j.startAt,n)-unionLen(pzInts(j,n),j.startAt,n); // 休憩として除いた分（中断と重なる分は除く）
 const work=(j,n)=>n<=j.startAt?0:Math.max(0,(n-j.startAt)-unionLen(brkInts(j.startAt,n).concat(pzInts(j,n)),j.startAt,n)-extraPause(j));
@@ -545,13 +546,13 @@ B.nippo=()=>{
   $$('[data-mode]').forEach(el=>el.onclick=()=>{ui.mode=el.dataset.mode;ui.sel={};render();});
   $$('[data-day]').forEach(el=>el.onclick=()=>{ui.day=el.dataset.day;ui.sel={};render();});
   const keep=()=>{const y=scrollY;render();scrollTo(0,y);};
-  const fin=()=>{const s=ui.sel;const subs=s.subs||[];s.part=s.grp==='前加工'?(s.sub?'前加工｜'+s.sub+((s.pp||[]).length?'｜'+s.pp.join('・'):''):''):s.grp==='貼り'?(subs.length&&s.meth?`貼り｜${subs.join('・')}｜${s.meth}`:''):s.grp;
+  const fin=()=>{const s=ui.sel;const subs=s.subs||[];s.part=s.grp==='前加工'?(s.sub?'前加工｜'+s.sub+((s.pp||[]).length?'｜'+s.pp.join('・'):''):''):s.grp==='貼り'?(subs.length?`貼り｜${subs.join('・')}｜${s.meth||''}`:''):s.grp;
     const c=caseBy(s.key);const plan=ui.mode==='day'?Object.fromEntries((DATA.days[ui.day]||[]).filter(i=>i.key===s.key).map(i=>[i.part,i.plan])):{};
     const {g,hp}=c?casePlan(c,plan):{g:{},hp:{}};if(s.grp==='貼り'){const v=subs.map(x=>hp[x]).filter(Boolean);const t=v.reduce((a,x)=>a+hnum(x),0);s.plan=t?String(r2(t)):(v.join('+')||'');}else s.plan=g[s.grp]||'';s.nparts=s.grp==='貼り'?subs.length:1;};
   $$('[data-pp]').forEach(el=>el.onclick=()=>{const v=el.dataset.pp,a=ui.sel.pp||[];ui.sel.pp=a.includes(v)?a.filter(x=>x!==v):a.concat(v);fin();keep();});
-  $$('[data-grp]').forEach(el=>el.onclick=()=>{const k=el.dataset.key,G=el.dataset.grp;ui.sel=(ui.sel.key===k&&ui.sel.grp===G)?{}:{key:k,grp:G,meth:G==='貼り'?S.lastMethod:''};if(ui.sel.grp)fin();keep();});
+  $$('[data-grp]').forEach(el=>el.onclick=()=>{const k=el.dataset.key,G=el.dataset.grp;ui.sel=(ui.sel.key===k&&ui.sel.grp===G)?{}:{key:k,grp:G,meth:''};if(ui.sel.grp)fin();keep();});
   $$('[data-sub]').forEach(el=>el.onclick=()=>{const v=el.dataset.sub;if(ui.sel.grp==='貼り'){const a=ui.sel.subs||[];ui.sel.subs=a.includes(v)?a.filter(x=>x!==v):a.concat(v);}else ui.sel.sub=v;fin();keep();});
-  $$('[data-meth]').forEach(el=>el.onclick=()=>{ui.sel.meth=el.dataset.meth;S.lastMethod=el.dataset.meth;save();fin();keep();});
+  $$('[data-meth]').forEach(el=>el.onclick=()=>{ui.sel.meth=ui.sel.meth===el.dataset.meth?'':el.dataset.meth;fin();keep();});
   $$('[data-other]').forEach(el=>el.onclick=()=>{ui.sel={key:'__other',part:el.dataset.other};render();});
   $$('[data-w]').forEach(el=>el.onclick=()=>{const n=el.dataset.w;ui.w=ui.w.includes(n)?ui.w.filter(x=>x!==n):ui.w.concat(n);const y=scrollY;render();scrollTo(0,y);});
   const un=$('#unsel');if(un)un.onclick=e=>{e.preventDefault();ui.sel={};render();};
@@ -614,7 +615,7 @@ B.nippo=()=>{
       m.querySelector('#edNo').onclick=()=>m.remove();
       m.querySelector('#edOk').onclick=()=>{let part='',pl='';
         if(e.grp==='前加工'){if(!e.sub){toast('前加工の作業を選んでね');return;}part='前加工｜'+e.sub;pl=g['前加工']||'';}
-        else if(e.grp==='貼り'){if(!e.subs.length||!e.meth){toast('部品と貼り方を選んでね');return;}part=`貼り｜${e.subs.join('・')}｜${e.meth}`;const v=e.subs.map(x=>hp[x]).filter(Boolean);const t=v.reduce((a,x)=>a+hnum(x),0);pl=t?String(r2(t)):(v.join('+')||'');}
+        else if(e.grp==='貼り'){if(!e.subs.length){toast('部品を選んでね');return;}part=`貼り｜${e.subs.join('・')}｜${e.meth||''}`;const v=e.subs.map(x=>hp[x]).filter(Boolean);const t=v.reduce((a,x)=>a+hnum(x),0);pl=t?String(r2(t)):(v.join('+')||'');}
         else{part=e.grp;pl=g[e.grp]||'';}
         const was=j.part;j.part=part;j.plan=pl;j.nparts=e.grp==='貼り'?e.subs.length:1;delete j.tgt;j.fixPart=(j.fixPart?j.fixPart+'→':'')+was;save();m.remove();render();toast('工程を直しました');};};
     draw();});
@@ -652,6 +653,13 @@ B.nippo=()=>{
       if(w>0.5){const ok=r>=P.rate;const mm=sheet(`<div style="text-align:center"><span class="hk-jump" style="display:inline-block">${hakosuke(100,ok?'cheer':'think')}</span><h2 style="margin:6px 0">${ok?'いいペース！':'ちょっと遅れ気味'}</h2>
         <p style="font-size:16px">目標 毎分${r1(P.rate)}個 → 今 <b>毎分${r1(r)}個</b></p>${(()=>{const fin=r>0?w+(P.total-v)/r:0,ov=Math.round(fin-P.eff);return ov>0?`<p style="font-size:20px;font-weight:900;color:#b3261e">このままだと 約${ov}分オーバー</p>`:`<p style="font-size:20px;font-weight:900;color:#1e6b41">予定より 約${-ov}分早いペース</p>`;})()}<div class="hkb">はこっち「${ok?'この調子でいこう！':'段取りを見直すか、応援を呼ぼう'}」</div><button class="btn fill big block" id="pkOk">OK</button></div>`);mm.querySelector('#pkOk').onclick=()=>mm.remove();};};});
   $$('[data-resume]').forEach(el=>el.onclick=()=>{const j=S.jobs.find(x=>x.id===el.dataset.resume);j.pausedMs+=Date.now()-j.pauseStart;j.pz=(j.pz||[]).concat([[j.pauseStart,Date.now()]]);j.pzr=(j.pzr||[]).concat([[j.pauseReason||'',Date.now()-j.pauseStart]]);j.pauseStart=null;j.pauseReason='';save();render();});
+  $$('[data-msw]').forEach(el=>el.onclick=()=>{const j=S.jobs.find(x=>x.id===el.dataset.msw);const G=j.part.split('｜');let nm='';
+    const m=sheet(`<h2 style="margin:0 0 6px">貼り方を変える</h2><p class="note" style="margin:0 0 8px">ここまでの分を一度「完了」で記録して（今までの貼り方を選ぶ）、同じ人で新しい貼り方をすぐ始めます。貼り方でペースが違うので、記録を分けます。</p>
+     <div class="note">これからの貼り方</div><div class="chips">${cfg('hariMethods').filter(x=>x!==G[2]).map(x=>`<div class="chip" data-nm="${esc(x)}">${esc(x)}</div>`).join('')}</div>
+     <button class="btn fill big block" id="nmOk" style="margin-top:10px">次へ（ここまでの数を入れる）</button><button class="btn block" id="nmNo">やめる</button>`);
+    m.querySelectorAll('[data-nm]').forEach(x=>x.onclick=()=>{nm=x.dataset.nm;m.querySelectorAll('[data-nm]').forEach(y=>y.classList.toggle('on',y===x));});
+    m.querySelector('#nmNo').onclick=()=>m.remove();
+    m.querySelector('#nmOk').onclick=()=>{if(!nm){toast('これからの貼り方を選んでね');return;}j.next={part:'貼り｜'+G[1]+'｜'+nm,nparts:j.nparts};save();m.remove();finishJob(j);};});
   $$('[data-psw]').forEach(el=>el.onclick=()=>{const j=S.jobs.find(x=>x.id===el.dataset.psw);const c=caseBy(j.caseKey);const {hp}=c?casePlan(c,{}):{hp:{}};
     const hparts=[...new Set(Object.keys(hp).concat(cfg('hariParts')))];let pp=[];
     const m=sheet(`<h2 style="margin:0 0 6px">部品を切り替える</h2><p class="note" style="margin:0 0 8px">ここまでの分を一度「完了」で記録して、同じ人・同じ作業で次の部品をすぐ始めます（端材処理で片方だけにする時など）。</p>
@@ -767,14 +775,15 @@ function finishJob(j0,endAt){const j=JSON.parse(JSON.stringify(j0));
   const MEMO=['段取り替えあり','材料待ち','機械不調','手直しあり','応援あり'];let memos=[];
   const m=sheet(`<h2 style="margin:0 0 8px">${j.partial?'作業を途中で終了':'作業を完了'}</h2>${j.partial?`<p class="note" style="margin:0 0 8px">理由：${esc(j.stopReason||'')}。できたところまでの数を入れてください。</p>`:''}
    <div class="kv"><div>案件</div><div>${esc(j.item)}${jobMeta(j)?`<div class="note">${jobMeta(j)}</div>`:''}</div><div>部品</div><div>${esc(j.part)}</div><div>作業者</div><div>${esc(j.workers.join('・'))}（${n}人）</div>
-   <div>時間</div><div id="mTm"></div><div>人時</div><div><b id="mMH"></b></div></div><div id="mPace"></div>
+   <div>時間</div><div id="mTm"></div><div>人時</div><div><b id="mMH"></b></div></div>${/^貼り｜/.test(j.part)?`<label class="f">貼り方</label><div class="chips">${cfg('hariMethods').map(x=>`<div class="chip ${j.part.split('｜')[2]===x?'on':''}" data-fm="${esc(x)}">${esc(x)}</div>`).join('')}</div><p class="note" style="margin:4px 0 0">途中で変えたときは、長くやった方を選んで「数のメモ」に「途中から○○」と書いてください。</p>`:''}<div id="mPace"></div>
+   ${pzNet(j,end)>3600000?`<p class="note" style="color:var(--warn);font-weight:700;margin:6px 0 0">中断が ${Math.round(pzNet(j,end)/60000)}分 あります。再開の押し忘れなら、メモに本当の時間を書いてください。</p>`:''}
    ${j.late?`<p class="note">あとから入力（${md(ymd(j.startAt))}）</p>`:`<details style="margin-top:8px"><summary class="note" style="font-size:15px">終了時刻を直す（完了の押し忘れ）</summary><input type="time" id="mEnd" style="margin-top:8px"><p class="note">本当に終わった時刻を入れてください。</p></details>`}
    ${partsOf(j).length<2&&/^(貼り|前加工|セット|検品・梱包)/.test(j.part)?totBox(j):''}${qtyFields(j)}<label class="f">数のメモ（任意）</label><input id="mQMemo" placeholder="例：数え直して+20個／前日分を含む">
    <p id="mQErr" style="display:none;color:#c0392b;font-weight:900;margin:6px 0 0"></p>${j.pre?`<p class="note" style="color:var(--ink)">記録を始める前の ${j.pre}個 も含めた、今日できた合計を入れてね。</p>`:''}
 
    <details style="margin-top:12px"><summary class="note" style="font-size:15px">メモを書く（任意）</summary><input id="mMemo" placeholder="例：糊の乾き待ちで30分止まった" style="margin-top:8px"></details>
    <button class="btn fill big block" id="mOk">記録して送る</button><button class="btn block" id="mNo">作業に戻る</button>`);
-  let ak='+',an=1,am=30;
+  let ak='+',an=1,am=30;let FM=/^貼り｜/.test(j.part)?(j.part.split('｜')[2]||''):'';m.querySelectorAll('[data-fm]').forEach(x=>x.onclick=()=>{FM=x.dataset.fm;m.querySelectorAll('[data-fm]').forEach(y=>y.classList.toggle('on',y===x));});
   const mh=()=>r2(wm/3600000*n+adj.reduce((a,x)=>a+(x.k==='+'?1:-1)*x.n*x.m/60,0));
   const upd=()=>{const P=pace(j),pe=m.querySelector('#mPace');if(P&&pe&&!j.partial){const d=Math.round(P.eff-wm/60000);pe.innerHTML=d>=0?`<div style="margin-top:8px;background:#e3f4ea;border:2px solid #2e8b57;border-radius:12px;padding:8px;text-align:center;color:#1e6b41;font-weight:900;font-size:19px">👍 予定より 約${d}分早く終わりました！</div>`:`<div style="margin-top:8px;background:#fdecea;border:2px solid #d0342c;border-radius:12px;padding:8px;text-align:center;color:#b3261e;font-weight:900;font-size:19px">予定より 約${-d}分オーバー</div><p class="note" style="text-align:center">原因（段取り・材料・人数など）をメモに残すと次に活かせます</p>`;}
   m.querySelector('#mMH').textContent=mh()+' 人時';m.querySelector('#mTm').innerHTML=`${hm(j.startAt)}〜${hm(end)}／実作業 <b>${r1(wm/60000)}分</b>`;};
@@ -791,13 +800,13 @@ function finishJob(j0,endAt){const j=JSON.parse(JSON.stringify(j0));
   upd();
   if(j.late)m.querySelector('#mNo').textContent='やめる';
   m.querySelector('#mNo').onclick=()=>m.remove();
-  m.querySelector('#mOk').onclick=()=>{const qs=[...m.querySelectorAll('input[id^="mq"]')].filter(e=>/^mq\d+$/.test(e.id));const er=m.querySelector('#mQErr');const qm=(m.querySelector('#mQMemo').value||'').trim();
+  m.querySelector('#mOk').onclick=()=>{if(/^貼り｜/.test(j.part)){if(!FM){toast('貼り方を選んでください');return;}const G=j.part.split('｜');j.part=G[0]+'｜'+G[1]+'｜'+FM;}const qs=[...m.querySelectorAll('input[id^="mq"]')].filter(e=>/^mq\d+$/.test(e.id));const er=m.querySelector('#mQErr');const qm=(m.querySelector('#mQMemo').value||'').trim();
     if(qs.some(e=>e.value.trim()==='')){er.style.display='block';er.textContent='⚠ 個数が入っていません。できた数を入れてください（できなかったときは 0 と入れて、数のメモに理由を）。';qs.find(e=>e.value.trim()==='').focus();return;}
     if(qs.some(e=>+e.value===0)&&!qm){er.style.display='block';er.textContent='⚠ 0個のときは、数のメモに理由を書いてください。';m.querySelector('#mQMemo').focus();return;}
     if(j.late)wm=work(j,end);wl();
     const tv=mT&&mT.value!==''?mT.value:'';memos=memos.concat(tv?['ロット累計'+tv+(qHand?'・今回の数を手入力':'')]:[]).concat(j.todayH>0?['今日の予定'+j.todayH+'h（現場入力）']:[]).concat(qm?['数メモ:'+qm]:[]);
     const rec=queue({QQKIND:'作業日報',QQDATE:ymd(j.startAt),QQCASE:j.caseKey,QQPART:j.part,QQWORKERS:j.workers.join('・'),QQNUM:n,
-      QQSTART:hm(j.startAt),QQEND:hm(end),QQWORK:r1(wm/60000),QQPAUSE:r1(paused(j,end)/60000),
+      QQSTART:hm(j.startAt),QQEND:hm(end),QQWORK:r1(wm/60000),QQPAUSE:r1(pzNet(j,end)/60000),
       QQADJ:(j.wlog||[]).length?'人の入れ替え '+[(j.workers0||j.workers).length+'人'].concat(j.wlog.map(x=>`${hm(x.t)}→${x.w.length}人`)).join(' '):adj.map(x=>`${x.k==='+'?'応援':'中抜け'}${x.n}人×${x.m}分`).join('・'),QQMH:mh(),
       QQGOOD:(j._good=qtyValue(j,m)),QQBAD:m.querySelector('#mBad')?(m.querySelector('#mBad').value.trim()||'0'):'',QQPLAN:j.plan||'',
       QQMEMO:memos.concat((j.kake||[]).length?['掛け持ち（ついで）'+j.kake.join('・')]:[]).concat(pzMemo(j,end)).concat(brk(j,end)>60000?[`休憩${Math.round(brk(j,end)/60000)}分を除外`]:[]).concat(j.late?['あとから入力']:j.fixEnd?['終了時刻修正']:[]).concat(m.querySelector('#mMemo').value.trim()||[]).join('・')});
@@ -805,7 +814,7 @@ function finishJob(j0,endAt){const j=JSON.parse(JSON.stringify(j0));
     S.jobs=S.jobs.filter(x=>x.id!==j.id);
     S.jobs.forEach(o=>{const back=(o.kakeOut||[]).filter(n=>curW(j).includes(n)&&!S.jobs.some(z=>z!==o&&z.workers.includes(n)&&!(z.kakeOut||[]).includes(n)));if(!back.length)return;o.wlog=(o.wlog||[]).concat({t:Math.max(end,o.startAt),w:cfg('staff').filter(n=>curW(o).includes(n)||back.includes(n))});o.kakeOut=o.kakeOut.filter(n=>!back.includes(n));});
     if(j.next&&!j.late){const w=curW(j);S.jobs.unshift({id:'J'+Date.now(),caseKey:j.caseKey,client:j.client,item:j.item,part:j.next.part,plan:j.plan,nparts:j.next.nparts,workers:[...w],startAt:end,pausedMs:0,pauseStart:null,good:'',pre:0,from:j.part});}
-    save();m.remove();render();sendSheet(rec,`記録しました（${rec.QQMH}人時）${j.next?'。続けて '+esc(j.next.part.split('｜')[2])+' を始めました':''}`);
+    save();m.remove();render();sendSheet(rec,`記録しました（${rec.QQMH}人時）${j.next?'。続けて '+esc(j.next.part.split('｜').slice(1).join(' '))+' を始めました':''}`);
   };
 }
 
