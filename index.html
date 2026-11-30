@@ -122,7 +122,7 @@ const BUILTIN = {
   forms: '',  // Forms「現場記録」入力済みリンク
   workStart: '08:30', breaks: ['12:00-13:00'],
   preProcs: ['断裁','ハス切','罫線','箔押し','抜き','隅留','レーザー','プロッター','その他'],
-  hariParts: ['ミ','フタ','中箱','表紙','内貼り','貼合','底貼り','台紙貼り'],
+  hariParts: ['ミ','フタ','中箱','仕切り','表紙','内貼り','貼合','底貼り','台紙貼り'],
   hariMethods: ['手加工','クルミ機','ラッパー','自動表紙','ハイエンド加工'],
   profiles: {}, places:['トイレ','休憩室','作業場','事務所','外回り'], defectUrl:'',                                // 名前ごとの勤務時間 {type,start,end,breaks}
   photo: {}, paperLocs:['棚1','棚2','棚3','パレット']
@@ -336,7 +336,12 @@ function sendSheet(rec,title){
 
 /* ---------- 画面の外枠 ---------- */
 function bar(t,back){return `<div class="bar">${back?`<button class="back" data-go="${back}">‹</button>`:''}<h1>${t}</h1></div>`;}
-function render(){clearInterval(tick);
+let NEWVER='';async function verCheck(){if(location.protocol!=='https:'||!/github\.io/.test(location.host))return;try{const t=await fetch(location.pathname.replace(/[^/]*$/,'')+'index.html',{cache:'no-store'}).then(r=>r.text());const m=t.match(/const APP_VER='([^']*)'/);
+  if(m&&m[1]!==APP_VER){NEWVER=m[1];if(!document.querySelector('.modal')&&view==='home'){location.reload();return;}render();}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')verCheck();});
+function verBanner(){let b=document.getElementById('verBn');if(!NEWVER||LOCKED){if(b)b.remove();return;}if(!b){b=document.createElement('div');b.id='verBn';b.style.cssText='position:fixed;left:10px;right:10px;bottom:14px;z-index:50;background:#2f7d5b;color:#fff;border-radius:14px;padding:12px 14px;font-weight:800;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.25)';b.onclick=()=>location.reload();document.body.appendChild(b);}b.textContent='アプリの新しい版があります（ここを押して更新）';}setInterval(verCheck,20*60000);setTimeout(verCheck,5000);
+function render(){render0();verBanner();}
+function render0(){clearInterval(tick);
   if(LOCKED){$('#app').innerHTML=`<div class="wrap" style="padding-top:60px;text-align:center"><div class="card"><span class="hk-jump" style="display:inline-block">${hakosuke(120,'greeting')}</span>
     <h2>スタッフ用の合言葉を入れてね</h2><p class="note">最初の1回だけです。わからないときは管理者に聞いてください。</p>
     <form id="lkForm" action="#" autocomplete="on"><input type="text" name="username" autocomplete="username" value="一新堂 現場アプリ" readonly style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0" tabindex="-1" aria-hidden="true">
@@ -431,7 +436,7 @@ const V={}, B={};
 
 /* ----- ホーム ----- */
 const ROLES={'':'すべて使う','att':'勤怠専用（入口に置く端末）','work':'作業用（出退勤を出さない）'};
-const APP_VER='11/30 12:00';   // 画面の一番下に表示（どの版で開いているか確認用）
+const APP_VER='11/30 12:20';   // 画面の一番下に表示（どの版で開いているか確認用）
 const role=()=>S.role!==undefined&&S.role!==null?S.role:(REAL_ADMIN?'':'work');   // スタッフの端末は、決めていなければ「作業用」
 function roleFoot(){return `<p class="note" style="margin:4px 0 0;text-align:center;font-size:11px">アプリの版：${APP_VER}</p><p class="note" style="margin-top:6px;text-align:center"><a href="#" id="roleBtn" style="color:inherit">この端末の役割：${esc(ROLES[role()]||ROLES[''])} ▸</a></p>`;}
 function roleSheet(){const m=sheet(`<h2 style="margin-top:0">この端末の役割</h2><p class="note">端末ごとに決めます。まちがって押すのを防ぐための設定です。</p>
@@ -518,7 +523,7 @@ V.nippo=()=>{
       return `<div class="case ${on?'on':''}"><div class="cl">${esc(c.client)}${c.due?`・納期 ${md(c.due)}`:''}</div>
        <div class="it">${esc(c.item||'（品名なし）')}</div><div class="meta">${c.qty?esc(c.qty)+'個':''}${c.split?'・分納'+esc(c.split):''}${c.form?'・'+esc(c.form):''}</div>
        <div class="pchips">${GROUPS.filter(G=>G!=='段ボール'||ui.mode==='all'||g[G]||(c.parts||[]).some(p=>grpOf(p.part,p.work,p.group)==='段ボール')||(on&&sel.grp===G)).map(G=>`<div class="pchip ${g[G]?'today':''} ${on&&sel.grp===G?'on':''}" data-key="${esc(c.key)}" data-grp="${G}">${G}${showPlan(g[G])}</div>`).join('')}</div>
-       ${on&&sel.grp==='前加工'?`<div class="note" style="margin:10px 0 6px">前加工の作業</div><div class="chips">${cfg('preProcs').map(x=>`<div class="chip ${sel.sub===x?'on':''}" data-sub="${esc(x)}">${esc(x)}</div>`).join('')}</div>${sel.sub&&hparts.length?`<div class="note" style="margin:10px 0 6px">どの部品？（任意・一緒にやる分は全部。数を部品ごとに入れられます）</div><div class="chips">${hparts.map(x=>`<div class="chip ${(sel.pp||[]).includes(x)?'on':''}" data-pp="${esc(x)}">${esc(x)}</div>`).join('')}</div>`:''}`:''}
+       ${on&&sel.grp==='前加工'?`<div class="note" style="margin:10px 0 6px">前加工の作業</div><div class="chips">${cfg('preProcs').map(x=>`<div class="chip ${sel.sub===x?'on':''}" data-sub="${esc(x)}">${esc(x)}</div>`).join('')}</div>${sel.sub&&hparts.length?`<div class="note" style="margin:10px 0 6px">どの部品？（フタ・ミ・仕切りなど、一緒にやる分を全部選ぶ → 完了のとき部品ごとに数を入れられます）</div><div class="chips">${hparts.map(x=>`<div class="chip ${(sel.pp||[]).includes(x)?'on':''}" data-pp="${esc(x)}">${esc(x)}</div>`).join('')}</div>`:''}`:''}
        ${on&&sel.grp==='貼り'?`<div class="note" style="margin:10px 0 6px">貼る部品（続けてやる分は全部選ぶ）</div><div class="chips">${hparts.map(x=>`<div class="chip ${(sel.subs||[]).includes(x)?'on':''}" data-sub="${esc(x)}">${esc(x)}${showPlan(hp[x])}</div>`).join('')}</div>
         <div class="note" style="margin:10px 0 6px">貼り方（今選ばなくてOK。完了のときに選べます）</div><div class="chips">${cfg('hariMethods').map(x=>`<div class="chip ${sel.meth===x?'on':''}" data-meth="${esc(x)}">${esc(x)}</div>`).join('')}</div>`:''}
        </div>`;}).join('')
