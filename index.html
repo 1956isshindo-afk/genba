@@ -341,10 +341,10 @@ function sendSheet(rec,title){
 function bar(t,back){return `<div class="bar">${back?`<button class="back" data-go="${back}">‹</button>`:''}<h1>${t}</h1></div>`;}
 let NEWVER='';function hardReload(){try{sessionStorage.setItem('isshindo_back',JSON.stringify({view,tab:ui.tab,aft:ui.aft,afk:ui.afk}));}catch(e){}
   try{if(NEWVER)sessionStorage.setItem('isshindo_tried',NEWVER);}catch(e){}location.replace(location.pathname+'?v='+encodeURIComponent(NEWVER||APP_VER)+'&_='+Date.now());}
-(function(){if(/[?&]_=/.test(location.search)){try{history.replaceState(null,'',location.pathname);}catch(e){}}})();async function verCheck(){if(location.protocol!=='https:'||!/github\.io/.test(location.host))return;try{const t=await fetch(location.pathname.replace(/[^/]*$/,'')+'index.html',{cache:'no-store'}).then(r=>r.text());const m=t.match(/const APP_VER='([^']*)'/);
-  if(m&&m[1]!==APP_VER){let tried='';try{tried=sessionStorage.getItem('isshindo_tried')||'';}catch(e){}if(tried===m[1])return;if(NEWVER!==m[1]){NEWVER=m[1];verBanner();}}}catch(e){}}
+(function(){if(/[?&]_=/.test(location.search)){try{history.replaceState(null,'',location.pathname);}catch(e){}}})();async function verCheck(){if(location.protocol!=='https:'||!/github\.io/.test(location.host))return;try{const t=await fetch(location.pathname.replace(/[^/]*$/,'')+'index.html',{cache:'no-store'}).then(r=>r.text());const m=t.match(/APP_BUILD=(\d+)/);
+  if(m&&+m[1]>APP_BUILD){let tried='';try{tried=sessionStorage.getItem('isshindo_tried')||'';}catch(e){}if(tried===m[1])return;if(NEWVER!==m[1]){NEWVER=m[1];verBanner();}}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')verCheck();});
-function verBanner(){let b=document.getElementById('verBn');if(!NEWVER||LOCKED){if(b)b.remove();return;}if(!b){b=document.createElement('div');b.id='verBn';b.style.cssText='position:fixed;left:10px;right:10px;bottom:14px;z-index:15;background:#2f7d5b;color:#fff;border-radius:14px;padding:12px 14px;font-weight:800;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.25)';b.onclick=()=>{if(document.querySelector('.modal')){toast('入力が終わってから押してね');return;}hardReload();};document.body.appendChild(b);}b.textContent='アプリの新しい版があります（押すと今の画面のまま更新）';}setInterval(verCheck,20*60000);setTimeout(verCheck,5000);
+function verBanner(){const old=document.getElementById('verBn');if(old)old.remove();const hu=document.getElementById('hardUp');if(hu&&NEWVER){hu.className='btn fill block';hu.innerHTML='🔄 新しい版があります（押して最新にする）';}}
 let LASTV='';function render(){const y=scrollY,same=LASTV===view;render0();LASTV=view;if(same&&y)scrollTo(0,y);verBanner();const hu=document.getElementById('hardUp');if(hu)hu.onclick=()=>{hu.textContent='更新中…';hardReload();};}
 function render0(){clearInterval(tick);
   if(LOCKED){$('#app').innerHTML=`<div class="wrap" style="padding-top:60px;text-align:center"><div class="card"><span class="hk-jump" style="display:inline-block">${hakosuke(120,'greeting')}</span>
@@ -441,7 +441,7 @@ const V={}, B={};
 
 /* ----- ホーム ----- */
 const ROLES={'':'すべて使う','att':'勤怠専用（入口に置く端末）','work':'作業用（出退勤を出さない）'};
-const APP_VER='11/30 12:55';   // 画面の一番下に表示（どの版で開いているか確認用）
+const APP_VER='11/30 13:00',APP_BUILD=202611301300;   // 画面の一番下に表示（どの版で開いているか確認用）
 const role=()=>S.role!==undefined&&S.role!==null?S.role:(REAL_ADMIN?'':'work');   // スタッフの端末は、決めていなければ「作業用」
 function roleFoot(){return `<button class="btn block" id="hardUp" style="margin-top:10px">🔄 アプリを最新にする</button><p class="note" style="margin:4px 0 0;text-align:center;font-size:11px">アプリの版：${APP_VER}</p><p class="note" style="margin-top:6px;text-align:center"><a href="#" id="roleBtn" style="color:inherit">この端末の役割：${esc(ROLES[role()]||ROLES[''])} ▸</a></p>`;}
 function roleSheet(){const m=sheet(`<h2 style="margin-top:0">この端末の役割</h2><p class="note">端末ごとに決めます。まちがって押すのを防ぐための設定です。</p>
