@@ -451,7 +451,7 @@ const V={}, B={};
 
 /* ----- ホーム ----- */
 const ROLES={'':'すべて使う','att':'勤怠専用（入口に置く端末）','work':'作業用（出退勤を出さない）'};
-const APP_VER='11/30 13:40',APP_BUILD=202611301340;   // 画面の一番下に表示（どの版で開いているか確認用）
+const APP_VER='11/30 20:30',APP_BUILD=202611302030;   // 画面の一番下に表示（どの版で開いているか確認用）
 const role=()=>S.role!==undefined&&S.role!==null?S.role:(REAL_ADMIN?'':'work');   // スタッフの端末は、決めていなければ「作業用」
 function roleFoot(){return `<button class="btn block" id="hardUp" style="margin-top:10px">🔄 アプリを最新にする</button><p class="note" style="margin:4px 0 0;text-align:center;font-size:11px">アプリの版：${APP_VER}</p><p class="note" style="margin-top:6px;text-align:center"><a href="#" id="roleBtn" style="color:inherit">この端末の役割：${esc(ROLES[role()]||ROLES[''])} ▸</a></p>`;}
 function roleSheet(){const m=sheet(`<h2 style="margin-top:0">この端末の役割</h2><p class="note">端末ごとに決めます。まちがって押すのを防ぐための設定です。</p>
@@ -661,6 +661,23 @@ B.nippo=()=>{
     const m=sheet(`<h2 style="margin:0 0 6px">今日の目標個数</h2><p class="note" style="margin:0 0 8px">受注一覧の予定から計算すると <b>${P.auto}個</b> です。今日やる数が違うときだけ直してください。</p><input id="tgN" type="number" inputmode="numeric" min="1" value="${P.total}" style="font-size:26px;text-align:center"><button class="btn fill big block" id="tgOk" style="margin-top:10px">この数にする</button><button class="btn block" id="tgAuto">予定どおり（${P.auto}個）に戻す</button><button class="btn sm block" id="tgNo">やめる</button>`);
     m.querySelector('#tgNo').onclick=()=>m.remove();m.querySelector('#tgAuto').onclick=()=>{delete j.tgt;save();m.remove();render();};
     m.querySelector('#tgOk').onclick=()=>{const v=parseInt(m.querySelector('#tgN').value,10);if(!(v>0)){toast('数を入れてください');return;}j.tgt=v===P.auto?undefined:v;save();m.remove();render();};});
+  $$('[data-goal]').forEach(el=>el.onclick=e=>{e.preventDefault&&e.preventDefault();const j=S.jobs.find(x=>x.id===el.dataset.goal);if(!j)return;const g=j.goal||{};
+    let mode=g.mode||'time',by=g.by||(cfg('staff').includes('中野')?'中野':'');const rem=goalRemain(j),sh=sheetHours(j);
+    const m=sheet(`<h2 style="margin:0 0 6px">🎯 目標ペースを決める</h2><p class="note" style="margin:0 0 8px">作業責任者の指示を入れます。受注一覧の時間より優先されます（チーム全体の数で）。</p>
+     <label class="f">何個やる？</label><input id="gQ" type="number" inputmode="numeric" min="1" style="font-size:24px;text-align:center" value="${g.qty||rem||''}">
+     <div class="note" style="margin:2px 0 0">${rem?`残り ${rem}個（ロット−これまで）`:''}</div>
+     <label class="f">指示のしかた</label><div class="seg"><div data-gm="time">何時間で</div><div data-gm="pm">毎分何個</div><div data-gm="ph">毎時何個</div></div>
+     <input id="gV" type="number" inputmode="decimal" step="0.1" min="0" style="font-size:24px;text-align:center;margin-top:8px" value="${g.val||(mode==='time'&&sh?sh:'')}"><div class="note" id="gHint" style="text-align:center"></div>
+     <label class="f">指示した人</label>${whoChips(by,'data-gb')}
+     <button class="btn fill big block" id="gOk" style="margin-top:10px">決める</button>${j.goal?'<button class="btn block" id="gClr">指示を消す（受注一覧の時間に戻す）</button>':''}<button class="btn block" id="gNo">やめる</button>`);
+    const vi=m.querySelector('#gV'),qi=m.querySelector('#gQ'),hint=m.querySelector('#gHint');
+    const upd=()=>{m.querySelectorAll('[data-gm]').forEach(x=>x.classList.toggle('on',x.dataset.gm===mode));vi.placeholder=mode==='time'?'例 2.5（時間）':mode==='pm'?'例 4（個/分）':'例 240（個/時）';
+      const q=+qi.value,v=+vi.value;let rate=0;if(v>0)rate=mode==='time'?(q>0?q/(v*60):0):mode==='pm'?v:v/60;hint.innerHTML=rate>0?`チームで 毎分${r1(rate)}個・毎時${Math.round(rate*60)}個${q>0?`／${q}個まで 約${Math.round(q/rate)}分`:''}`:'';return rate;};
+    m.querySelectorAll('[data-gm]').forEach(x=>x.onclick=()=>{mode=x.dataset.gm;vi.value='';upd();vi.focus();});vi.oninput=upd;qi.oninput=upd;upd();
+    m.querySelectorAll('[data-gb]').forEach(x=>x.onclick=()=>{by=x.dataset.gb;m.querySelectorAll('[data-gb]').forEach(y=>y.classList.toggle('on',y===x));});
+    m.querySelector('#gNo').onclick=()=>m.remove();const cl=m.querySelector('#gClr');if(cl)cl.onclick=()=>{delete j.goal;save();m.remove();render();toast('指示を消しました');};
+    m.querySelector('#gOk').onclick=()=>{const q=Math.round(+qi.value),v=+vi.value,rate=upd();if(!(q>0)){toast('何個やるかを入れてください');return;}if(!(rate>0)){toast(mode==='time'?'時間を入れてください':'ペースを入れてください');return;}
+      j.goal={qty:q,mode,val:v,rate,n0:Math.max(1,curW(j).length),by,at:Date.now()};save();m.remove();render();toast('目標を決めました');};});
   $$('[data-todayh]').forEach(el=>el.onclick=e=>{e.preventDefault&&e.preventDefault();const j=S.jobs.find(x=>x.id===el.dataset.todayh);if(!j)return;
     const m=sheet(`<h2 style="margin:0 0 6px">今日の予定時間</h2><p class="note" style="margin:0 0 8px">この作業に今日使う予定の時間（ライン全体）。受注一覧の「○h」と同じ考え方です。</p><input id="thN" type="number" inputmode="decimal" step="0.5" min="0" style="font-size:26px;text-align:center" placeholder="例 2.5" value="${j.todayH||''}"><button class="btn fill big block" id="thOk" style="margin-top:10px">決める</button><button class="btn block" id="thNo">やめる</button>`);
     const inp=m.querySelector('#thN');setTimeout(()=>inp.focus(),50);m.querySelector('#thNo').onclick=()=>m.remove();
@@ -734,19 +751,30 @@ function todayQty(j){const c=caseBy(j.caseKey);const q=hnum(String(j.qty||'').re
     const rem=dnB>0?Math.max(0,q-dnB):(ha>0?q*hr/ha:q);   // 前日までの完了記録があれば実績から、なければ過去の予定時間ぶんは済んだとみなす
     if(!ht)return null;tq+=Math.max(0,(hr>0?rem*ht/hr:rem)-dnT);th+=ht;}   // 今日すでに完了した分（午前の人など）は引く
   return {qty:Math.round(tq),h:th};}
-function pace(j){if(!j.part||/^前加工/.test(j.part)||j.caseKey==='（案件以外）')return null;
-  const T=todayQty(j);const h=T?T.h:hnum(j.plan);const q=hnum(String(j.qty||'').replace(/,/g,''));if(!h||!q)return null;
-  const pm=h*60,eff=pm-(h>=1?10:5);if(eff<=0)return null;const auto=T?T.qty:q*(j.nparts||1);const total=Math.max(0,(j.tgt>0?j.tgt:auto)-(j.pre||0));if(!total)return null;return {total,eff,rate:total/eff,auto,lot:q};}
+function doneSoFar(j){const G=(j.part||'').split('｜');const base='@'+G[0]+(G[1]&&G[0]!=='セット'&&G[0]!=='検品・梱包'?'｜'+G[1]:'');const D=(DATA.done||{})[j.caseKey]||{};let n=0;
+  Object.keys(D).forEach(k=>{if(k===base||k.startsWith(base+'｜')){const v=D[k];n+=typeof v==='number'?v:Object.values(v).reduce((a,x)=>a+(+x||0),0);}});
+  const t0=DATA.updated?new Date(DATA.updated.replace(' ','T')+':00').getTime():0;const bp=base.slice(1);
+  (S.doneLog||[]).filter(x=>x.key===j.caseKey&&x.t>t0&&x.id!==j.id&&((x.part||'')===bp||(x.part||'').startsWith(bp+'｜'))).forEach(x=>{const m=String(x.q).match(/\d+/g);if(m)n+=m.reduce((a,v)=>a+(+v),0);});return n;}
+function goalRemain(j){const q=hnum(String(j.qty||(caseBy(j.caseKey)||{}).qty||'').replace(/,/g,''));if(!q)return 0;return Math.max(0,q*(j.nparts||1)-doneSoFar(j));}
+function sheetHours(j){const c=caseBy(j.caseKey);if(!c||!c.parts)return 0;const d=ymd(j.startAt),G=(j.part||'').split('｜');let parts=[];
+  if(G[0]==='貼り'){const subs=(G[1]||'').split('・');parts=c.parts.filter(p=>subs.includes(p.part));}else parts=c.parts.filter(p=>grpOf(p.part,p.work,p.group)===G[0]);
+  const hs=parts.map(p=>hnum((p.sched||{})[d])).filter(v=>v>0);if(!hs.length)return 0;return hs.every(v=>v===hs[0])&&parts.length>1?hs[0]:hs.reduce((a,v)=>a+v,0);}   // 部品まとめで同じ時間が並ぶときは1つ分
+function pace(j){if(!j.part||j.caseKey==='（案件以外）')return null;const nNow=Math.max(1,curW(j).length);const lot=hnum(String(j.qty||'').replace(/,/g,''));
+  if(j.goal&&j.goal.rate>0){const rate=j.goal.rate*nNow/Math.max(1,j.goal.n0||nNow);const total=Math.max(0,(j.goal.qty||0)-(j.pre||0));if(!total)return null;
+    return {total,eff:total/rate,rate,auto:j.goal.qty,lot,src:'指示',by:j.goal.by||'',mode:j.goal.mode,val:j.goal.val};}
+  if(/^前加工/.test(j.part))return null;const h=j.todayH>0?j.todayH:sheetHours(j);if(!h)return null;
+  const total=Math.max(0,goalRemain(j)-(j.pre||0));if(!total)return null;const rate=total/(h*60);return {total,eff:h*60,rate,auto:total,lot,src:'受注一覧',h};}
 function paceNow(j,n){const P=pace(j);if(!P)return null;const w=work(j,n)/60000;return Object.assign({w,so:Math.min(P.total,Math.round(P.rate*w)),left:Math.round(P.eff-w)},P);}
 function noPaceHtml(j){if(!j.caseKey||j.caseKey==='（案件以外）'||!j.part)return '';const ck=(j.chk||[]).slice(-1)[0];const pre=/^前加工/.test(j.part);
   return `<div class="pace" style="background:#f3f1ea;border-radius:14px;padding:10px;margin:10px 0">
-   ${pre?'':`<div class="note" style="margin:0 0 6px">今日の予定時間が受注一覧にまだありません。ここで入れると目標ペースが出ます。</div>`}
+   <div class="note" style="margin:0 0 6px">目標ペースがまだありません。作業責任者の指示（何時間で・毎分何個・毎時何個）を入れると、目標と終わる時刻の見込みが出ます。</div>
    ${ck?`<div class="note" style="text-align:center;margin:0 0 6px">${hm(ck.t)}の確認：<b style="color:var(--ink)">${ck.n}個</b>${ck.w>0.5?`（毎分${r1(ck.n/ck.w)}個）`:''}</div>`:''}
-   <div style="display:grid;grid-template-columns:${pre?'1fr':'1fr 1fr'};gap:8px">${pre?'':`<button class="btn" data-todayh="${j.id}">今日の予定時間を入れる</button>`}<button class="btn" data-chk="${j.id}">今の個数を入れる</button></div></div>`;}
+   <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn" data-goal="${j.id}">🎯 目標ペースを決める</button><button class="btn" data-chk="${j.id}">今の個数を入れる</button></div></div>`;}
 function paceHtml(j,n){const P=paceNow(j,n);if(!P)return noPaceHtml(j);const ck=(j.chk||[]).slice(-1)[0];let ckh='';
   if(ck&&ck.w>0.5){const r=ck.n/ck.w,need=P.total-ck.n,fin=r>0?ck.w+need/r:0,over=Math.round(fin-P.eff);
     const sup=(()=>{const rem=P.eff-ck.w,needR=rem>0?need/rem:0;return rem>0&&j.workers.length?Math.max(1,Math.ceil(j.workers.length*needR/Math.max(r,0.01)-j.workers.length-1e-9)):0;})();
-    ckh=`<div class="note" style="margin-top:8px;text-align:center">${hm(ck.t)}の確認：${ck.n}個 → 実際 <b>毎分${r1(r)}個</b>（目標との差 ${r>=P.rate?'+':''}${r1(r-P.rate)}）</div>`+
+    const wNow=work(j,Date.now())/60000,endAt=Date.now()+Math.max(0,fin-wNow)*60000;
+    ckh=`<div class="note" style="margin-top:8px;text-align:center">${hm(ck.t)}の確認：${ck.n}個 → 実際 <b>毎分${r1(r)}個</b>（目標との差 ${r>=P.rate?'+':''}${r1(r-P.rate)}）<br>このままだと <b style="color:var(--ink);font-size:16px">${hm(endAt)}ごろ</b> に終わる見込み</div>`+
      (over>0?`<div style="margin-top:6px;background:#fdecea;border:2px solid #d0342c;border-radius:12px;padding:10px;text-align:center;color:#b3261e">
         <div style="font-size:clamp(17px,5.2vw,24px);font-weight:900">⚠ 約${over}分オーバーのペース</div>
         <div style="font-size:14px;font-weight:700;margin-top:2px">${sup?`応援 約${sup}人で間に合う目安。`:''}早めに応援を頼むか、段取りを見直そう</div></div>`
@@ -759,7 +787,7 @@ function paceHtml(j,n){const P=paceNow(j,n);if(!P)return noPaceHtml(j);const ck=
     ${box('目標 毎分',r1(P.rate),'個')}
     ${box('今の目標',P.so,'個',`data-ps="${j.id}"`)}
     ${box('終了まで',P.left>0?P.left:0,'分',`data-pl="${j.id}"`)}</div>
-   <div class="note" style="text-align:center;margin-top:6px"><b style="color:var(--ink)">今日の目標 ${P.total}個</b>${j.tgt>0?'（手で変更）':P.total!==P.lot?`（ロット${P.lot}個のうち）`:''} <a href="#" data-tgt="${j.id}">変える</a>${j.todayH>0?`　予定${j.todayH}h（現場で入力） <a href="#" data-todayh="${j.id}">直す</a>`:''}</div>${ckh}
+   <div class="note" style="text-align:center;margin-top:6px">🎯 <b style="color:var(--ink)">${P.total}個</b>を${P.src==='指示'?(P.mode==='time'?`${P.val}時間で`:P.mode==='ph'?`毎時${P.val}個で`:`毎分${P.val}個で`)+`（${esc(P.by||'現場')}の指示）`:`${P.h}時間で（受注一覧）`} <a href="#" data-goal="${j.id}">目標を変える</a></div>${ckh}
    <button class="btn block" data-chk="${j.id}" style="margin-top:8px">今の個数を入れる</button></div>`;}
 function jobMeta(j){const c=caseBy(j.caseKey)||{};const qty=j.qty||c.qty,sp=j.split||c.split,fm=j.form||c.form,due=j.due||c.due;
   return [qty?`<b>${esc(qty)}個</b>`:'',sp?'分納'+esc(sp):'',fm?esc(fm):'',due?'納期 '+md(due):''].filter(Boolean).join('・');}
@@ -800,7 +828,7 @@ function pzMemo(j,end){const out=[];const t={};(j.pzr||[]).forEach(([r,ms])=>{co
   const ks=Object.keys(t).filter(k=>t[k]>=60000);if(ks.length)out.push('中断 '+ks.map(k=>k+Math.round(t[k]/60000)+'分').join('/'));
   if(j.partial)out.push('途中終了:'+(j.stopReason||'理由なし'));
   if(j.pre)out.push('記録前に'+j.pre+'個済み');if(j.fixPart)out.push('工程を修正（元：'+j.fixPart+'）');if(j.fixStart)out.push('開始時刻修正');
-  const P=pace(j);if(P){const w=work(j,end)/60000;const gq=(String(j._good||'').match(/\d+(\.\d+)?/g)||[]).reduce((a,x)=>a+(+x),0);out.push('ペース目標'+r1(P.rate)+(gq&&w>0?'/実績'+r1(Math.max(0,gq-(j.pre||0))/w):''));}
+  const P=pace(j);if(P){const w=work(j,end)/60000;const gq=(String(j._good||'').match(/\d+(\.\d+)?/g)||[]).reduce((a,x)=>a+(+x),0);out.push('ペース目標'+r1(P.rate)+(gq&&w>0?'/実績'+r1(Math.max(0,gq-(j.pre||0))/w):'')+(P.src==='指示'?'（'+(P.by||'現場')+'指示'+(P.mode==='time'?P.val+'時間':P.mode==='ph'?'毎時'+P.val:'毎分'+P.val)+'）':'（受注一覧'+P.h+'h）'));}
   return out;}
 function finishJob(j0,endAt){const j=JSON.parse(JSON.stringify(j0));
   let end=endAt||Date.now(), wm=work(j,end); const n=j.workers.length; let adj=[];const wl=()=>{if(!(j.wlog||[]).length)return;const d=Math.round(personMin(j,end)-wm/60000*n);adj=d?[{k:d>0?'+':'-',n:1,m:Math.abs(d)}]:[];};wl();
