@@ -158,6 +158,7 @@ async function publishConf(pc){if(pc){pc.disabled=true;pc.textContent='反映中
     const next=Object.assign({},CONF);SHARED_KEYS.forEach(k=>{if(has(S[k]))next[k]=S[k];});const d=new Date();next.updated=`${ymd(d.getTime())} ${hm(d.getTime())}`;
     if(ghTok()&&KEYS){try{const body=dkStored()?await enc2(next):next;await ghPut('config.json',JSON.stringify(body,null,1),'設定を全員に反映');CONF=next;SHARED_KEYS.forEach(k=>S[k]=null);save();render();toast('全員に反映しました（1〜2分で各端末へ）');return true;}
       catch(e){if(pc){pc.disabled=false;pc.textContent='全員に反映する';}toast(admErr(e));return false;}}
+    if(!ART&&!ghTok()){if(pc){pc.disabled=false;pc.textContent='全員に反映する';}ghKeySheet('「全員に反映」には、この端末にGitHubのカギが必要です。');return false;}
     try{if(!ART)throw {code:'not_granted'};let code='';try{code=localStorage.getItem(CODEKEY)||'';}catch(e){}if(ENCRYPTED&&!code)throw {code:'no_code'};let body=next;if(ENCRYPTED){try{body=await encJ(next,code);if(!body||!body.enc||!body.ct)throw 0;}catch(x){throw {code:'enc_failed'};}}
       await ART.publish({'config.json':{content:JSON.stringify(body,null,1),contentType:'application/json'}});
       CONF=next;SHARED_KEYS.forEach(k=>S[k]=null);save();render();toast('全員に反映しました');return true;}
@@ -230,7 +231,7 @@ function adminLoginSheet(){const setup=!(KEYS&&KEYS.admin);
         const nk=Object.assign({},KEYS,{adminPub:b64(pub),admin:await wrapWith(pw,priv),ghw:await wrapWith(pw,new TextEncoder().encode(tok))});await ghPut('keys.json',JSON.stringify(nk),'管理者の初期設定');KEYS=nk;localStorage.setItem(ADMKEY,JSON.stringify({priv:b64(priv)}));}
       else{const priv=await unwrapWith(pw,KEYS.admin).catch(()=>{throw {msg:'管理者パスワードが違います'};});localStorage.setItem(ADMKEY,JSON.stringify({priv:b64(priv)}));
         if(KEYS.ghw&&!ghTok()){try{localStorage.setItem(GHKEY,new TextDecoder().decode(await unwrapWith(pw,KEYS.ghw)));}catch(e){}}}
-      ADMIN=true;REAL_ADMIN=true;S.role='';save();m.remove();view='settings';render();toast('管理者になりました');}
+      ADMIN=true;REAL_ADMIN=true;S.role='';save();m.remove();await ghShare(false);view='settings';render();toast('管理者になりました');}
     catch(e){ok.disabled=false;ok.textContent=setup?'設定する':'ログイン';toast(e&&e.msg||admErr(e));}};}
 async function rotateCode(nc){if(!KEYS||!KEYS.pipePub)throw {msg:'カギの情報が読めません'};const dk=crypto.getRandomValues(new Uint8Array(32)),dkb=b64(dk),kid=(KEYS.kid||1)+1;
   const files={};for(const n of ['config.json','cases.json','board.json','paper.json']){try{files[n]=await getJ(n);}catch(e){}}
@@ -250,10 +251,19 @@ function adminCard(){let c='';try{c=localStorage.getItem(CODEKEY)||'';}catch(e){
    <div class="li"><span class="t">管理者パスワード：${KEYS&&KEYS.admin?'設定済み':'<b style="color:#b3261e">未設定</b>'}</span><button class="btn sm" id="apChg">${KEYS&&KEYS.admin?'変える':'設定する'}</button></div>
    <button class="btn block" id="apOut" style="margin-top:8px">この端末の管理者をやめる</button>
 </div>`;}
+function ghKeySheet(lead){const m=sheet(`<h2 style="margin-top:0">GitHubのカギを入れる</h2>${lead?`<p>${esc(lead)}</p>`:''}
+   <p class="note">ほかの管理者の端末（カギが入っている方）でアプリを一度開くと、この端末にも自動で入ります。今すぐ使うときは、ここで作って入れてください（1回だけ）。</p>
+   <div class="card" style="background:#f6f3ea;margin:8px 0"><b>① カギを作る</b><a class="btn fill block" href="${GHTPL}" target="_blank" rel="noopener" style="margin:6px 0">GitHubを開く</a>
+   <div class="note">・「Repository access」の <b>Only select repositories</b> → <b>genba</b> を選ぶ<br>・いちばん下の緑の <b>Generate token</b><br>・出てきた <b>github_pat_…</b> の横のコピー印を押す</div></div>
+   <b>② ここに貼りつける</b><input id="ghT" type="password" autocomplete="off" placeholder="github_pat_…"><button class="btn fill big block" id="ghOk" style="margin-top:10px">保存</button><button class="btn block" id="ghNo">やめる</button>`);
+  m.querySelector('#ghNo').onclick=()=>m.remove();m.querySelector('#ghOk').onclick=async()=>{const v=m.querySelector('#ghT').value.trim();if(!/^(github_pat_|ghp_)/.test(v)){toast('github_pat_… で始まるカギを貼ってください');return;}localStorage.setItem(GHKEY,v);m.remove();await ghShare(true);render();toast('保存しました。「全員に反映」が使えます');};}
+async function ghShare(force){try{if(!admOk()||!KEYS||!KEYS.adminPub)return;
+  if(ghTok()&&(force||!KEYS.ghr)){const pk=await crypto.subtle.importKey('spki',ub64(KEYS.adminPub),OAEP,false,['encrypt']);const nk=Object.assign({},KEYS,{ghr:b64(new Uint8Array(await crypto.subtle.encrypt(OAEP,pk,new TextEncoder().encode(ghTok()))))});await ghPut('keys.json',JSON.stringify(nk),'管理者の端末どうしでカギを共有');KEYS=nk;}
+  else if(!ghTok()&&KEYS.ghr){const t=new TextDecoder().decode(await crypto.subtle.decrypt(OAEP,await admPriv(),ub64(KEYS.ghr)));if(t)localStorage.setItem(GHKEY,t);}}catch(e){}}
 function bindAdminCard(){const q=s=>document.querySelector(s);if(!q('#afOpen'))return;
   q('#afOpen').onclick=()=>go('adminfeed');
   q('#cdEye').onclick=()=>{let c='';try{c=localStorage.getItem(CODEKEY)||'';}catch(e){}const s=q('#cdShow');s.textContent=s.textContent==='●●●●'?(c||'（この端末に保存なし）'):'●●●●';};
-  q('#ghSet').onclick=()=>{const m=sheet(`<h2 style="margin-top:0">GitHubのカギ</h2><p class="note">「全員に反映」と合言葉の変更に使います。この端末の中だけに保存されます。</p><input id="ghT" type="password" autocomplete="off" placeholder="github_pat_…"><button class="btn fill big block" id="ghOk" style="margin-top:10px">保存</button><button class="btn block" id="ghNo">やめる</button>`);
+  q('#ghSet').onclick=()=>{ghKeySheet('');return;const m=sheet(`<h2 style="margin-top:0">GitHubのカギ</h2><p class="note">「全員に反映」と合言葉の変更に使います。この端末の中だけに保存されます。</p><input id="ghT" type="password" autocomplete="off" placeholder="github_pat_…"><button class="btn fill big block" id="ghOk" style="margin-top:10px">保存</button><button class="btn block" id="ghNo">やめる</button>`);
     m.querySelector('#ghNo').onclick=()=>m.remove();m.querySelector('#ghOk').onclick=()=>{const v=m.querySelector('#ghT').value.trim();if(!v)return;localStorage.setItem(GHKEY,v);m.remove();render();toast('保存しました');};};
   q('#apChg').onclick=()=>{if(!(KEYS&&KEYS.admin)){adminLoginSheet();return;}const m=sheet(`<h2 style="margin-top:0">管理者パスワードを変える</h2><label class="f">新しいパスワード</label><input id="np1" type="password" autocomplete="new-password" placeholder="8文字以上"><label class="f">もう一度</label><input id="np2" type="password" autocomplete="new-password"><button class="btn fill big block" id="npOk" style="margin-top:10px">変える</button><button class="btn block" id="npNo">やめる</button>`);
     m.querySelector('#npNo').onclick=()=>m.remove();m.querySelector('#npOk').onclick=async()=>{const a=m.querySelector('#np1').value;if(a.length<8||a!==m.querySelector('#np2').value){toast('8文字以上・2回同じに');return;}
@@ -266,7 +276,7 @@ function bindAdminCard(){const q=s=>document.querySelector(s);if(!q('#afOpen'))r
 let ENCRYPTED=false;
 async function getJ(n){const r=await fetch(n,{cache:'no-store'});if(!r.ok)throw 'nf';const d=await r.json();if(!d||!d.enc)return d;ENCRYPTED=true;if(d.enc===2){try{return await dec2(d);}catch(e){throw 'locked';}}
   let c='';try{c=localStorage.getItem(CODEKEY)||'';}catch(e){}if(!c)throw 'locked';try{return await decJ(d,c);}catch(e){throw 'locked';}}
-async function loadAll(){LOCKED=false;KEYS=await getKeys();await ensureDK();
+async function loadAll(){LOCKED=false;KEYS=await getKeys();await ensureDK();ghShare(false);
   await Promise.all([
     getJ('config.json').then(d=>{CONF=d||{};confState='ok';applyAliases();}).catch(e=>{if(e==='locked')LOCKED=true;confState='none';}),
     getJ('board.json').then(d=>{BOARD=Object.assign(BOARD,d);}).catch(e=>{if(e==='locked')LOCKED=true;}),
@@ -441,7 +451,7 @@ const V={}, B={};
 
 /* ----- ホーム ----- */
 const ROLES={'':'すべて使う','att':'勤怠専用（入口に置く端末）','work':'作業用（出退勤を出さない）'};
-const APP_VER='11/30 13:05',APP_BUILD=202611301305;   // 画面の一番下に表示（どの版で開いているか確認用）
+const APP_VER='11/30 13:30',APP_BUILD=202611301330;   // 画面の一番下に表示（どの版で開いているか確認用）
 const role=()=>S.role!==undefined&&S.role!==null?S.role:(REAL_ADMIN?'':'work');   // スタッフの端末は、決めていなければ「作業用」
 function roleFoot(){return `<button class="btn block" id="hardUp" style="margin-top:10px">🔄 アプリを最新にする</button><p class="note" style="margin:4px 0 0;text-align:center;font-size:11px">アプリの版：${APP_VER}</p><p class="note" style="margin-top:6px;text-align:center"><a href="#" id="roleBtn" style="color:inherit">この端末の役割：${esc(ROLES[role()]||ROLES[''])} ▸</a></p>`;}
 function roleSheet(){const m=sheet(`<h2 style="margin-top:0">この端末の役割</h2><p class="note">端末ごとに決めます。まちがって押すのを防ぐための設定です。</p>
