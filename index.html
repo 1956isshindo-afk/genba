@@ -441,7 +441,7 @@ const V={}, B={};
 
 /* ----- ホーム ----- */
 const ROLES={'':'すべて使う','att':'勤怠専用（入口に置く端末）','work':'作業用（出退勤を出さない）'};
-const APP_VER='11/30 13:00',APP_BUILD=202611301300;   // 画面の一番下に表示（どの版で開いているか確認用）
+const APP_VER='11/30 13:05',APP_BUILD=202611301305;   // 画面の一番下に表示（どの版で開いているか確認用）
 const role=()=>S.role!==undefined&&S.role!==null?S.role:(REAL_ADMIN?'':'work');   // スタッフの端末は、決めていなければ「作業用」
 function roleFoot(){return `<button class="btn block" id="hardUp" style="margin-top:10px">🔄 アプリを最新にする</button><p class="note" style="margin:4px 0 0;text-align:center;font-size:11px">アプリの版：${APP_VER}</p><p class="note" style="margin-top:6px;text-align:center"><a href="#" id="roleBtn" style="color:inherit">この端末の役割：${esc(ROLES[role()]||ROLES[''])} ▸</a></p>`;}
 function roleSheet(){const m=sheet(`<h2 style="margin-top:0">この端末の役割</h2><p class="note">端末ごとに決めます。まちがって押すのを防ぐための設定です。</p>
@@ -1380,11 +1380,11 @@ V.adminfeed=()=>{if(!ADMIN){view='home';return V.home();}
   const card=x=>x.kind==='作業日報'?`<div class="card"><div class="note">${esc(x.date)} ${esc(x.start)}〜${esc(x.end)}・<b style="color:var(--ink)">${esc(x.who||'')}</b>${x.n?`（${esc(x.n)}人）`:''}</div><div>${esc(x.case||'')}</div><div><b>${esc(x.part||'')}</b>${x.qty?`・<b>${esc(x.qty)}</b>個`:''}${x.mh?`・${esc(x.mh)}人時`:''}${x.bad&&x.bad!=='0'?`・不良${esc(x.bad)}`:''}</div>${x.memo?`<div class="note" style="white-space:pre-wrap">${esc(x.memo)}</div>`:''}</div>`
     :`<div class="card"><div class="note">${esc(x.date||x.sent)}・${esc(x.kind)}・<b style="color:var(--ink)">${esc(x.who||'（名前なし）')}</b></div>${x.case?`<div class="note">${esc(x.case)}</div>`:''}${x.part?`<div><b>${esc(x.part)}</b>${x.qty?`・${esc(x.qty)}`:''}</div>`:''}<div style="white-space:pre-wrap">${esc(x.memo||'')}</div></div>`;
   return bar('管理者ボード','home')+`<div class="wrap"><div class="seg"><div class="${tab==='dash'?'on':''}" data-aft="dash">📊 ダッシュボード</div><div class="${tab==='list'?'on':''}" data-aft="list">📝 記録・提案</div></div>${msg}
-   ${A.d&&A.d.updated?`<p class="note" style="margin:0 0 6px">${esc(A.d.updated)} 時点（1日2回の自動更新）</p>`:''}
+   ${A.d&&A.d.updated?`<div style="display:flex;align-items:center;gap:8px;margin:0 0 6px"><p class="note" style="margin:0;flex:1">${esc(A.d.updated)} 時点（平日13:05・19:10ごろ更新）</p><button class="btn sm" id="afRe">🔄 読み直す</button></div>`:''}
    ${tab==='dash'?(A.d&&A.d.dash?`<iframe id="afDash" style="width:100%;height:75vh;border:0;border-radius:12px;background:#fff"></iframe>`:A.st==='ok'?'<p class="note">ダッシュボードは次の自動更新から出ます。</p>':'')
     :`<input id="afQ" placeholder="🔍 名前・品名・ことばでさがす" value="${esc(ui.afq||'')}" style="margin-bottom:8px"><div class="chips">${KS.concat('すべて').map(x=>`<div class="chip ${x===k?'on':''}" data-afk="${x}">${x}<small> ${x==='すべて'?all.length:all.filter(i=>i.kind===x).length}</small></div>`).join('')}</div>
      ${items.slice(0,150).map(card).join('')||(A.st==='ok'?'<p class="note">ありません。</p>':'')}`}</div>`;};
-B.adminfeed=()=>{document.querySelectorAll('[data-afk]').forEach(c=>c.onclick=()=>{ui.afk=c.dataset.afk;render();});document.querySelectorAll('[data-aft]').forEach(c=>c.onclick=()=>{ui.aft=c.dataset.aft;render();});
+B.adminfeed=()=>{const re=$('#afRe');if(re)re.onclick=()=>{const was=ui.af&&ui.af.d&&ui.af.d.updated;ui.af=null;render();setTimeout(()=>{const now=ui.af&&ui.af.d&&ui.af.d.updated;toast(now&&now!==was?'新しい内容になりました':'これが最新です（次は自動更新のあと）');},1500);};document.querySelectorAll('[data-afk]').forEach(c=>c.onclick=()=>{ui.afk=c.dataset.afk;render();});document.querySelectorAll('[data-aft]').forEach(c=>c.onclick=()=>{ui.aft=c.dataset.aft;render();});
   const f=$('#afDash');if(f&&ui.af&&ui.af.d)f.srcdoc=ui.af.d.dash;const qi=$('#afQ');if(qi)qi.oninput=()=>{ui.afq=qi.value;const p=qi.selectionStart;render();const n=$('#afQ');if(n){n.focus();n.setSelectionRange(p,p);}};};
 const mvBtns=(k,i)=>`<button class="btn sm" data-mv="${k}:${i}:-1" ${i?'':'disabled style="opacity:.3"'}>↑</button><button class="btn sm" data-mv="${k}:${i}:1" ${i<cfg(k).length-1?'':'disabled style="opacity:.3"'}>↓</button>`;
 V.settings=()=>{if(!ADMIN){view='home';return V.home();}const t=ui.tab||'staff';const tabs=[['staff','名前'],['proc','工程'],['mc','機械'],['ct','カートン'],['send','送信先'],['case','案件']];
