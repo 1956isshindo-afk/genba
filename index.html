@@ -192,7 +192,7 @@ async function encJ(obj,code){const salt=crypto.getRandomValues(new Uint8Array(1
 const DKKEY='isshindo_dk',ADMKEY='isshindo_adm',GHKEY='isshindo_gh',GHREPO='1956isshindo-afk/genba';
 let KEYS=null;
 const OAEP={name:'RSA-OAEP',hash:'SHA-256'};
-const GHTPL='https://github.com/settings/personal-access-tokens/new?name=%E4%B8%80%E6%96%B0%E5%A0%82%E7%8F%BE%E5%A0%B4%E3%82%A2%E3%83%97%E3%83%AA&description=genba%E3%81%AE%E8%A8%AD%E5%AE%9A%E5%8F%8D%E6%98%A0%E7%94%A8&target_name=1956isshindo-afk&expires_in=365&contents=write';
+const GHTPL='https://github.com/settings/personal-access-tokens/new?name='+encodeURIComponent('一新堂現場アプリ_'+new Date().toISOString().slice(0,16).replace(/[-:T]/g,''))+'&target_name=1956isshindo-afk&expires_in=365&contents=write';
 async function getKeys(){try{const r=await fetch('keys.json',{cache:'no-store'});if(!r.ok)return null;return await r.json();}catch(e){return null;}}
 function dkStored(){try{const o=JSON.parse(localStorage.getItem(DKKEY)||'null');return o&&KEYS&&o.kid===KEYS.kid?o:null;}catch(e){return null;}}
 async function unwrapWith(code,w){const kek=await kdf(code,ub64(w.salt));return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:ub64(w.iv)},kek,ub64(w.ct)));}
@@ -451,7 +451,7 @@ const V={}, B={};
 
 /* ----- ホーム ----- */
 const ROLES={'':'すべて使う','att':'勤怠専用（入口に置く端末）','work':'作業用（出退勤を出さない）'};
-const APP_VER='11/30 13:30',APP_BUILD=202611301330;   // 画面の一番下に表示（どの版で開いているか確認用）
+const APP_VER='11/30 13:40',APP_BUILD=202611301340;   // 画面の一番下に表示（どの版で開いているか確認用）
 const role=()=>S.role!==undefined&&S.role!==null?S.role:(REAL_ADMIN?'':'work');   // スタッフの端末は、決めていなければ「作業用」
 function roleFoot(){return `<button class="btn block" id="hardUp" style="margin-top:10px">🔄 アプリを最新にする</button><p class="note" style="margin:4px 0 0;text-align:center;font-size:11px">アプリの版：${APP_VER}</p><p class="note" style="margin-top:6px;text-align:center"><a href="#" id="roleBtn" style="color:inherit">この端末の役割：${esc(ROLES[role()]||ROLES[''])} ▸</a></p>`;}
 function roleSheet(){const m=sheet(`<h2 style="margin-top:0">この端末の役割</h2><p class="note">端末ごとに決めます。まちがって押すのを防ぐための設定です。</p>
