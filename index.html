@@ -123,7 +123,7 @@ const BUILTIN = {
   workStart: '08:30', breaks: ['12:00-13:00'],
   preProcs: ['断裁','ハス切','罫線','箔押し','抜き','隅留','レーザー','プロッター','その他'],
   hariParts: ['ミ','フタ','中箱','仕切り','表紙','内貼り','貼合','底貼り','台紙貼り'],
-  preParts: ['蓋','身','インロー','表紙','側面','仕切り','枠'],
+  preParts: ['フタ','ミ','インロー','表紙','側面','仕切り','枠'],
   preMats: ['紙','生地'],
   hariMethods: ['手加工','クルミ機','ラッパー','自動表紙','ハイエンド加工'],
   profiles: {}, places:['トイレ','休憩室','作業場','事務所','外回り'], defectUrl:'',                                // 名前ごとの勤務時間 {type,start,end,breaks}
@@ -438,7 +438,7 @@ const V={}, B={};
 
 /* ----- ホーム ----- */
 const ROLES={'':'すべて使う','att':'勤怠専用（入口に置く端末）','work':'作業用（出退勤を出さない）'};
-const APP_VER='11/30 13:00';   // 画面の一番下に表示（どの版で開いているか確認用）
+const APP_VER='11/30 13:05';   // 画面の一番下に表示（どの版で開いているか確認用）
 const role=()=>S.role!==undefined&&S.role!==null?S.role:(REAL_ADMIN?'':'work');   // スタッフの端末は、決めていなければ「作業用」
 function roleFoot(){return `<p class="note" style="margin:4px 0 0;text-align:center;font-size:11px">アプリの版：${APP_VER}</p><p class="note" style="margin-top:6px;text-align:center"><a href="#" id="roleBtn" style="color:inherit">この端末の役割：${esc(ROLES[role()]||ROLES[''])} ▸</a></p>`;}
 function roleSheet(){const m=sheet(`<h2 style="margin-top:0">この端末の役割</h2><p class="note">端末ごとに決めます。まちがって押すのを防ぐための設定です。</p>
