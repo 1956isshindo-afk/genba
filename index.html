@@ -451,7 +451,7 @@ const V={}, B={};
 
 /* ----- ホーム ----- */
 const ROLES={'':'すべて使う','att':'勤怠専用（入口に置く端末）','work':'作業用（出退勤を出さない）'};
-const APP_VER='12/1 19:10',APP_BUILD=202612011910;   // 画面の一番下に表示（どの版で開いているか確認用）
+const APP_VER='12/2 12:01',APP_BUILD=202612021201;   // 画面の一番下に表示（どの版で開いているか確認用）
 const role=()=>S.role!==undefined&&S.role!==null?S.role:(REAL_ADMIN?'':'work');   // スタッフの端末は、決めていなければ「作業用」
 function roleFoot(){return `<button class="btn block" id="hardUp" style="margin-top:10px">🔄 アプリを最新にする</button><p class="note" style="margin:4px 0 0;text-align:center;font-size:11px">アプリの版：${APP_VER}</p><p class="note" style="margin-top:6px;text-align:center"><a href="#" id="roleBtn" style="color:inherit">この端末の役割：${esc(ROLES[role()]||ROLES[''])} ▸</a></p>`;}
 function roleSheet(){const m=sheet(`<h2 style="margin-top:0">この端末の役割</h2><p class="note">端末ごとに決めます。まちがって押すのを防ぐための設定です。</p>
@@ -998,7 +998,7 @@ B.maint=()=>{const f=ui.f;const p=(a,k)=>$$(`[${a}]`).forEach(el=>el.onclick=()=
 const PCAT=()=>Object.keys(cfg('photo')||{});
 const PABOUT=['品物・案件','作業のやり方','段取り・準備','機械・道具','置き場・環境','安全'];
 function packList(){const L=[].concat((BOARD.packs||[]).map(x=>Object.assign({},x)),(S.packLog||[]).filter(x=>!(BOARD.packs||[]).some(y=>y.id===x.id)).map(x=>Object.assign({mine:1},x)),
-  (cfg('packSpecs')||[]).map(x=>({d:x.at||'',src:'仕様',case:(x.client?x.client+'｜':'')+(x.name||''),caseKey:x.caseKey||'',ct:x.ct,n:x.n,size:`${x.w}×${x.d}×${x.h}`,mode:x.mode,want:x.want,g:x.g,memo:(x.meth||[]).concat(x.memo?[x.memo]:[]).join('・')})));
+  (cfg('packSpecs')||[]).map(x=>({d:x.at||'',src:'仕様',case:(x.client?x.client+'｜':'')+(x.name||''),caseKey:x.caseKey||'',ct:x.ct,n:x.n,size:`${x.w}×${x.d}×${x.h}`,mode:x.mode,want:x.want,g:x.g,man:x.man||null,memo:(x.meth||[]).concat(x.memo?[x.memo]:[]).join('・')})));
   return L.sort((a,b)=>(b.d||'').localeCompare(a.d||'')||((b.mine?1:0)-(a.mine?1:0)));}
 function mihonHtml(){const q=(ui.mq||'').trim();const seen={};const L=packList().filter(x=>{if(!x.size)return true;const k=(x.case||x.caseKey||'').replace(/｜[①-⑳0-9]+$/,'').replace(/\s/g,'');if(seen[k]){seen[k].old=(seen[k].old||0)+1;seen[k].first=x.d;return false;}seen[k]=x;return true;}).filter(x=>!q||[x.case,x.memo,x.ct,x.title].join(' ').toLowerCase().includes(q.toLowerCase()));
   const src={'見本':'見本','写真':'📷写真','設計':'設計の報告','仕様':'梱包仕様'};
@@ -1009,7 +1009,8 @@ function mihonHtml(){const q=(ui.mq||'').trim();const seen={};const L=packList()
    ${x.memo?`<div style="white-space:pre-wrap;font-size:14px">${esc(x.memo)}</div>`:''}${x.src==='写真'?'<div class="note">写真：Dropbox「現場アプリ/梱包」</div>':''}</div>`).join(''):`<p class="note">${q?'見つかりませんでした':'まだ見本がありません'}</p>`}</div>`;}
 function specOf(x){const [w,d,h]=String(x.size||'').split('×').map(v=>+v);const nm=x.orient||'';const mode=x.mode||(nm==='平置き'?'flat':nm==='長辺側面を底'?'side':'all');
   const cs=x.caseKey?caseBy(x.caseKey):null;const parts=String(x.case||'').split('｜');
-  return {w,d,h,g:+x.g||0,ct:x.ct,mode,meth:String(x.memo||'').split('・').filter(m=>PKIC[m]),memo:String(x.memo||'').split('・').filter(m=>!PKIC[m]).join('・'),want:+x.want||+x.n||0,client:cs?cs.client:(parts.length>1?parts[0]:''),item:cs?cs.item:(parts.length>1?parts.slice(1).join('｜'):parts[0]),caseKey:x.caseKey||'',src:x.src==='仕様'?'梱包仕様':'見本',at:x.d,who:x.who,ver:(x.old||0)+1,first:x.first||''};}
+  const mm=typeof x.man==='string'&&x.man?x.man.split(',').map(Number):null;const man=x.man&&typeof x.man==='object'?x.man:mm&&mm.length>=5?{nx:mm[0],ny:mm[1],rx:mm[2],ry:mm[3],L:mm[4],swap:!!mm[5]}:null;
+  return {w,d,h,g:+x.g||0,ct:x.ct,mode,man,meth:String(x.memo||'').split('・').filter(m=>PKIC[m]),memo:String(x.memo||'').split('・').filter(m=>!PKIC[m]).join('・'),want:+x.want||+x.n||0,client:cs?cs.client:(parts.length>1?parts[0]:''),item:cs?cs.item:(parts.length>1?parts.slice(1).join('｜'):parts[0]),caseKey:x.caseKey||'',src:x.src==='仕様'?'梱包仕様':'見本',at:x.d,who:x.who,ver:(x.old||0)+1,first:x.first||''};}
 function bindMihon(){document.querySelectorAll('[data-mdoc]').forEach(el=>el.onclick=()=>{const x=(ui.mL||[])[+el.dataset.mdoc];if(x)packDoc(specOf(x));});
   const dd=$('#mhDoc');if(dd)dd.onclick=()=>{ui.tab='design';render();scrollTo(0,0);toast('品物・箱の外寸・カートン・入数を入れて、下の「📌 見本として残す」を押してね');};const qi=$('#mhQ');if(qi){qi.oninput=()=>{ui.mq=qi.value;const pos=qi.selectionStart;render();const n=$('#mhQ');if(n){n.focus();n.setSelectionRange(pos,pos);}};}
   const nb=$('#mhNew');if(!nb)return;nb.onclick=()=>{const near=nearCases();let key='',ct='',who='';
@@ -1060,15 +1061,24 @@ B.photo=()=>{const f=ui.f;
 };
 
 /* ----- 梱包・重量 ----- */
-function packFor(b,ct,mode,meth,g,want){const o=Object.assign({sheet:2,gap:5,maxKg:20},cfg('packOpt')||{});meth=meth||[];
+function packFor(b,ct,mode,meth,g,want,man){const o=Object.assign({sheet:2,gap:5,maxKg:20},cfg('packOpt')||{});meth=meth||[];
   const ce=Object.assign({},ct);if(meth.includes('緩衝材')){ce.L-=2*o.gap;ce.W-=2*o.gap;ce.H-=2*o.gap;}if(meth.includes('敷紙')){ce.H-=2*o.sheet;}
-  const p=packCalc(b,ce,mode);if(!p)return {p:null,ce,o};
+  let p=packCalc(b,ce,mode);if(!p)return {p:null,ce,o};
+  if(man&&(+man.nx||+man.rx)){const sw=!!man.swap!==!!p.rot;const X=sw?ce.W:ce.L,Y=sw?ce.L:ce.W;const nx=+man.nx||0,ny=+man.ny||0,rx=+man.rx||0,ry=+man.ry||0,L=Math.max(1,+man.L||1);
+    p=Object.assign({},p,{X,Y,rot:sw,nx,ny,rx,ry,layers:L,base:nx*ny,add:rx*ry,total:(nx*ny+rx*ry)*L,manual:true});
+    const ox=nx*p.a+rx*p.b-X,oy=Math.max(ny*p.b,ry*p.a)-Y,oz=L*p.c-ce.H;p.over=[ox>0?`ヨコ ${Math.ceil(ox)}mm`:'',oy>0?`タテ ${Math.ceil(oy)}mm`:'',oz>0?`高さ ${Math.ceil(oz)}mm`:''].filter(Boolean);}
   p.per=p.base+p.add;
   if(g>0&&o.maxKg>0){const mx=Math.floor((o.maxKg*1000-ct.g)/g);if(mx<p.total){p.fit=p.total;p.total=Math.max(0,mx);p.capped=true;p.layers=p.total>0?Math.ceil(p.total/p.per):0;p.last=p.total-p.per*(p.layers-1);}}
   p.max=p.total;want=Math.floor(+want||0);
   if(want>0&&want<p.total){p.total=want;p.custom=true;p.layers=Math.ceil(p.total/p.per);p.last=p.total-p.per*(p.layers-1);}
   else if(want>p.total){p.wantOver=want;}
   p.adj=ce.L!==ct.L||ce.H!==ct.H;return {p,ce,o};}
+function packHow(p,ce){if(!p||!p.total)return '';const gx=Math.round(p.X-(p.nx*p.a+p.rx*p.b)),gy=Math.round(p.Y-Math.max(p.ny*p.b,p.ry*p.a)),gz=Math.round(ce.H-p.layers*p.c);
+  return `<div class="card" style="background:#f6f9fb;margin:8px 0;padding:10px 12px;font-size:14px;line-height:1.7"><b>🧩 入れ方${p.manual?'（指定）':''}</b>（置き方：${esc(p.name)}・1個 ${p.a}×${p.b}×${p.c}mm）<br>
+   <b>1段目</b>（上から見て）：ヨコ <b>${p.nx}個</b> × タテ <b>${p.ny}個</b> ＝ ${p.base}個${p.add?`<br>　＋ 回転して入れる分：ヨコ <b>${p.rx}個</b> × タテ <b>${p.ry}個</b> ＝ ${p.add}個（図の濃い青）`:''}<br>
+   　1段 合計 <b>${p.per}個</b>　すき間：ヨコ ${Math.max(0,gx)}mm・タテ ${Math.max(0,gy)}mm<br>
+   <b>側面</b>：<b>${p.layers}段</b>（1段の高さ ${p.c}mm）　上のすき間 ${Math.max(0,gz)}mm
+   ${p.over&&p.over.length?`<br><b style="color:var(--stop)">⚠ この入れ方はカートンに入りません（${p.over.join('・')} オーバー）</b>`:''}</div>`;}
 function niceCounts(max,qty){if(!max||!qty)return [];const out=[];for(let n=Math.min(max,qty);n>=1&&out.length<3;n--){if(qty%n===0&&qty/n<=60)out.push(n);}return out;}
 function packCalc(b,ct,mode){
   const long=Math.max(b.w,b.d),short=Math.min(b.w,b.d);
@@ -1096,7 +1106,7 @@ function packSvg(p,ct){if(!p||!p.total)return '';const W=300,sc=W/p.X,H=p.Y*sc;l
   for(let l=0;l<p.layers;l++){const y=Hs-(l+1)*p.c*sc,lim=l===p.layers-1?lastCols:cols;for(let i=0;i<Math.min(p.nx,lim);i++)s+=`<rect x="${i*p.a*sc}" y="${y}" width="${p.a*sc}" height="${p.c*sc}" fill="#bcd8e3" stroke="#5f8796" stroke-width=".6"/>`;
     for(let i=0;i<Math.min(p.rx,Math.max(0,lim-p.nx));i++)s+=`<rect x="${p.nx*p.a*sc+i*p.b*sc}" y="${y}" width="${p.b*sc}" height="${p.c*sc}" fill="#6fa6c2" stroke="#3f6f88" stroke-width=".6"/>`;}
   s+=`<text x="${W/2}" y="${Hs+14}" font-size="11" text-anchor="middle" fill="#555">側面 ${p.X}×${ct.H}mm・${p.layers}段${(p.capped||p.custom)&&p.last<p.per?`（最上段 ${p.last}個）`:''}</text></svg>`;return r+s;}
-function packDoc(sp){const ct=cartons().find(x=>x.id===sp.ct)||cartons()[0];const PA=packFor({w:+sp.w,d:+sp.d,h:+sp.h},ct,sp.mode||'side',sp.meth||[],+sp.g||0,sp.want),p=PA.p;if(!p||!p.total){toast('梱包できない条件です');return;}
+function packDoc(sp){const ct=cartons().find(x=>x.id===sp.ct)||cartons()[0];const PA=packFor({w:+sp.w,d:+sp.d,h:+sp.h},ct,sp.mode||'side',sp.meth||[],+sp.g||0,sp.want,sp.man),p=PA.p;if(!p||!p.total){toast('梱包できない条件です');return;}
   const qty=+sp.qty||0,g=+sp.g||0;const need=qty?Math.ceil(qty/p.total):0,frac=qty?qty%p.total:0;const kg=v=>r2(v/1000)+'kg';
   const fullW=ct.g+p.total*g,fracW=frac?ct.g+frac*g:0,allW=qty?need*ct.g+qty*g:0;const meth=sp.meth||[];
   const ic=(k,l)=>PKIC[k]?`<div>${PKIC[k]}${esc(l||k)}</div>`:'';
@@ -1110,12 +1120,12 @@ function packDoc(sp){const ct=cartons().find(x=>x.id===sp.ct)||cartons()[0];cons
    <div class="a4w"><div><span>1個の重さ</span><b>${g?g+'g':'—'}</b></div><div><span>満箱（${p.total}個＋箱${ct.g}g）</span><b>${g?kg(fullW):'—'}</b></div>
     <div><span>${frac?`端数箱（${frac}個）`:qty?'総重量':'カートンのみ'}</span><b>${frac?(g?kg(fracW):'—'):qty?(g?kg(allW):'—'):kg(ct.g)}</b></div></div>
    ${frac&&g?`<p style="font-size:13px;margin:4px 0">全体の重さ：${kg(allW)}（${need}箱）</p>`:''}
-   ${p.capped?`<p style="font-size:13px;color:#c00;margin:4px 0">重さの上限 ${PA.o.maxKg}kg のため ${p.total}個入り</p>`:''}${packCap(p)}${packSvg(p,PA.ce)}
+   ${p.capped?`<p style="font-size:13px;color:#c00;margin:4px 0">重さの上限 ${PA.o.maxKg}kg のため ${p.total}個入り</p>`:''}${packHow(p,PA.ce)}${packCap(p)}${packSvg(p,PA.ce)}
    ${ph.length?`<div style="margin-top:8px;font-size:13px"><b>📷 この品物の梱包写真</b>${ph.some(x=>x.url)?`<div class="thumbs" style="margin-top:6px">${ph.filter(x=>x.url).slice(0,4).map(x=>`<figure><img src="${esc(x.url)}" style="max-width:100%;border-radius:6px"><figcaption>${esc(x.d||'')} ${esc(x.title||'')}</figcaption></figure>`).join('')}</div>`:''}${ph.some(x=>!x.url)?`<div class="note">${ph.filter(x=>!x.url).map(x=>esc((x.d||'')+' '+(x.title||x.memo||'写真'))).join('／')}（Dropbox「現場アプリ/梱包」）</div>`:''}</div>`:''}</div>
    <div class="btns noprint"><button class="btn fill" id="mPrint">印刷・PDF</button>${sp.src?'<button class="btn" id="mEdit">✏️ 直す・更新する</button>':''}<button class="btn" id="mClose">閉じる</button></div>
    <p class="note noprint">スマホは画面を保存（スクリーンショット）でも使えます。${sp.src?'「直す・更新する」で中身を直して残すと、次からは新しい版が開きます。':''}</p>`);
   m.querySelector('#mPrint').onclick=()=>window.print();m.querySelector('#mClose').onclick=()=>m.remove();
-  const me=m.querySelector('#mEdit');if(me)me.onclick=()=>{m.remove();ui.tab='design';ui.f={w:String(sp.w),d:String(sp.d),h:String(sp.h),g:sp.g?String(sp.g):'',qty:'',ct:sp.ct,mode:sp.mode||'side',meth:(sp.meth||[]).slice(),want:sp.want?String(sp.want):'',key:sp.caseKey&&caseBy(sp.caseKey)?sp.caseKey:'',memo:sp.memo||'',nm:sp.caseKey&&caseBy(sp.caseKey)?'':(sp.item||''),cl:sp.client||'',editing:(sp.item||'')};render();scrollTo(0,0);toast('直したら下の「📌 見本として残す」を押してね（新しい版になります）');};}
+  const me=m.querySelector('#mEdit');if(me)me.onclick=()=>{m.remove();ui.tab='design';ui.f={w:String(sp.w),d:String(sp.d),h:String(sp.h),g:sp.g?String(sp.g):'',qty:'',ct:sp.ct,mode:sp.mode||'side',meth:(sp.meth||[]).slice(),want:sp.want?String(sp.want):'',man:sp.man?Object.assign({},sp.man):undefined,key:sp.caseKey&&caseBy(sp.caseKey)?sp.caseKey:'',memo:sp.memo||'',nm:sp.caseKey&&caseBy(sp.caseKey)?'':(sp.item||''),cl:sp.client||'',editing:(sp.item||'')};render();scrollTo(0,0);toast('直したら下の「📌 見本として残す」を押してね（新しい版になります）');};}
 function packPhotos(sp){const key=(sp.caseKey||'')+'',it=(sp.item||'').replace(/\s/g,'');if(!it&&!key)return [];
   return (BOARD.packs||[]).filter(x=>x.src==='写真'&&((key&&x.caseKey===key)||(it&&(x.case||'').replace(/\s/g,'').includes(it.slice(0,10)))));}
 function askName(c,cb,cur){const m=sheet(`<h2 style="margin:0 0 4px">何の箱の梱包ですか？</h2><p class="note" style="margin-top:0">あとで見て分かるように品名を残します。</p>
@@ -1203,7 +1213,7 @@ B.paper=()=>{const bind=()=>$$('[data-pp]').forEach(el=>el.onclick=()=>{const it
   $$('[data-pl]').forEach(x=>x.onclick=()=>{ui.pl=x.dataset.pl;ui.pmore=false;render();});$$('[data-ps]').forEach(x=>x.onclick=()=>{ui.ps=x.dataset.ps;ui.pmore=false;render();});
   const pm=$('#pMore');if(pm)pm.onclick=()=>{ui.pmore=true;render();};};
 V.pack=()=>{const t=ui.tab||'mihon';const f=ui.f||(ui.f={w:'',d:'',h:'',g:'',qty:'',ct:'IS-160A',mode:'side',meth:['緩衝材'],key:''});
-  const b={w:+f.w,d:+f.d,h:+f.h};let ct=cartons().find(c=>c.id===f.ct);if(!ct){ct=cartons()[0];f.ct=ct.id;}const PF=b.w&&b.d&&b.h?packFor(b,ct,f.mode,f.meth,+f.g||0,f.want):null;const p=PF&&PF.p&&PF.p.total>0?PF.p:null;
+  const b={w:+f.w,d:+f.d,h:+f.h};let ct=cartons().find(c=>c.id===f.ct);if(!ct){ct=cartons()[0];f.ct=ct.id;}const PF=b.w&&b.d&&b.h?packFor(b,ct,f.mode,f.meth,+f.g||0,f.want,f.man):null;const p=PF&&PF.p&&PF.p.total>0?PF.p:null;
   const qty=+f.qty||0,g=+f.g||0;const need=p&&qty?Math.ceil(qty/p.total):0;const frac=p&&qty?qty%p.total:0;
   const full=p?(ct.g+p.total*g)/1000:0;const all=p&&qty?(need*ct.g+qty*g)/1000:0;
   const near=nearCases();
@@ -1223,6 +1233,15 @@ V.pack=()=>{const t=ui.tab||'mihon';const f=ui.f||(ui.f={w:'',d:'',h:'',g:'',qty
       <div class="addrow" style="margin-top:6px"><input type="number" inputmode="numeric" id="wantIn" placeholder="入り数を指定（例：100）" value="${f.want&&!nc.includes(+f.want)?esc(f.want):''}"><button class="btn sm" id="wantOk">指定</button></div>
       ${p.custom?`<p class="note">指定 ${p.total}個入り（最大は ${mx}個）。すき間は緩衝材などで埋めてください。</p>`:''}${p.wantOver?`<p class="note" style="color:var(--stop)">${p.wantOver}個は入りません。最大 ${mx}個です。</p>`:''}`;})()}
     <div class="big3"><div><span>入り数</span><b>${p.total}個</b></div><div><span>必要カートン</span><b>${need||'—'}${need?'箱':''}</b></div><div><span>満箱の重さ</span><b>${g?r2(full)+'kg':'—'}</b></div></div>
+    ${packHow(p,PF.ce)}
+    <details style="margin:6px 0" ${f.man?'open':''}><summary class="note" style="cursor:pointer;font-weight:700;color:var(--ink)">✋ 入れ方を自分で指定する（実際に詰めた並べ方）</summary>
+     <div style="display:grid;grid-template-columns:auto 1fr 1fr;gap:6px;align-items:center;margin-top:6px;font-size:14px">
+      <div></div><div class="note" style="text-align:center">ヨコ</div><div class="note" style="text-align:center">タテ</div>
+      <div>1段目</div><input id="mnx" type="number" inputmode="numeric" value="${f.man?f.man.nx:p.nx}"><input id="mny" type="number" inputmode="numeric" value="${f.man?f.man.ny:p.ny}">
+      <div>回転分</div><input id="mrx" type="number" inputmode="numeric" value="${f.man?f.man.rx:p.rx}"><input id="mry" type="number" inputmode="numeric" value="${f.man?f.man.ry:p.ry}">
+      <div>段数</div><input id="mL" type="number" inputmode="numeric" value="${f.man?f.man.L:p.layers}"><label class="note" style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="msw" ${f.man&&f.man.swap?'checked':''}>カートンの向きを変える</label></div>
+     <div class="btns" style="margin-top:8px"><button class="btn fill" id="manOk">この入れ方で図を出す</button>${f.man?'<button class="btn" id="manClr">自動に戻す</button>':''}</div>
+     <p class="note">回転分を使わないときは 0。数を変えると図・入り数・重さがその入れ方で出ます。入らないときは赤で知らせます。</p></details>
     <p class="note">${p.name}・${p.layers}段／1段 ${p.base}個＋回転 ${p.add}個${(p.capped||p.custom)&&p.last<p.per?`（最上段は ${p.last}個）`:''}${qty?`／端数 ${frac}個・全体 ${g?r2(all)+'kg':'—'}`:''}</p>${packCap(p)}${packSvg(p,PF.ce)}
     ${p.capped?`<p class="note" style="color:var(--stop)">⚠ 重さの上限 ${PF.o.maxKg}kg のため ${p.total}個まで（形としては ${p.fit}個入ります）</p>`:''}
     ${p.adj?`<p class="note">${f.meth.includes('緩衝材')?`緩衝材のすき間 ${PF.o.gap}mm`:''}${f.meth.includes('緩衝材')&&f.meth.includes('敷紙')?'・':''}${f.meth.includes('敷紙')?`敷紙 ${PF.o.sheet}mm（上下）`:''}を引いた内寸 ${PF.ce.L}×${PF.ce.W}×${PF.ce.H}mm で計算</p>`:''}
@@ -1259,16 +1278,18 @@ B.pack=()=>{const f=ui.f;bindMihon();
   $$('[data-sload]').forEach(el=>el.onclick=()=>{const x=cfg('packSpecs')[+el.dataset.sload];Object.assign(f,{w:x.w,d:x.d,h:x.h,g:x.g,ct:x.ct,mode:x.mode,meth:x.meth||[],want:x.want||''});render();toast('呼び出しました');});
   $$('[data-sren]').forEach(el=>el.onclick=()=>{const a=cfg('packSpecs').map(x=>Object.assign({},x));const i=+el.dataset.sren;askName(null,(n,cl)=>{a[i].name=n;a[i].client=cl;S.packSpecs=a;save();publishConf(null);},a[i]);});
   $$('[data-sdel]').forEach(el=>el.onclick=()=>{const a=cfg('packSpecs').slice();confirmSheet(`「${a[+el.dataset.sdel].name}」をIS梱包仕様履歴から外しますか？`,'外す',()=>{a.splice(+el.dataset.sdel,1);S.packSpecs=a;save();publishConf(null);});});
-  const rp=$('#pkRep');if(rp)rp.onclick=()=>{if(!f.w||!f.d||!f.h){toast('箱の寸法を入れてください');return;}const c=caseBy(f.key);const ct=cartons().find(x=>x.id===f.ct)||cartons()[0];const p=packFor({w:+f.w,d:+f.d,h:+f.h},ct,f.mode,f.meth,+f.g||0,f.want).p;if(!p||!p.total){toast('梱包できない条件です');return;}
+  const mo=$('#manOk');if(mo)mo.onclick=()=>{const v=id=>Math.max(0,Math.floor(+$('#'+id).value||0));f.man={nx:v('mnx'),ny:v('mny'),rx:v('mrx'),ry:v('mry'),L:Math.max(1,v('mL')),swap:$('#msw').checked};if(!(f.man.nx*f.man.ny+f.man.rx*f.man.ry)){toast('1段に入る数が0です');delete f.man;return;}f.want='';render();};
+  const mc=$('#manClr');if(mc)mc.onclick=()=>{delete f.man;render();};
+  const rp=$('#pkRep');if(rp)rp.onclick=()=>{if(!f.w||!f.d||!f.h){toast('箱の寸法を入れてください');return;}const c=caseBy(f.key);const ct=cartons().find(x=>x.id===f.ct)||cartons()[0];const p=packFor({w:+f.w,d:+f.d,h:+f.h},ct,f.mode,f.meth,+f.g||0,f.want,f.man).p;if(!p||!p.total){toast('梱包できない条件です');return;}
     const ask=(!c&&f.nm)?(cc,cb)=>cb(f.nm,f.cl||''):askName;ask(c,(nm,cl)=>{
     const spec={name:nm,client:cl,caseKey:c?c.key:'',w:f.w,d:f.d,h:f.h,g:f.g||'',ct:ct.id,mode:f.mode,meth:f.meth||[],n:p.total,want:f.want||'',at:ymd(Date.now())};
-    if(ADMIN){const a=(cfg('packSpecs')||[]).filter(x=>!((x.caseKey||x.name)===(spec.caseKey||spec.name)));spec.memo=f.memo||'';spec.at=ymd(Date.now())+' '+hm(Date.now());delete f.editing;a.push(spec);S.packSpecs=a;save();publishConf(null);return;}
-    const rec=queue({QQKIND:'梱包',QQDATE:spec.at,QQCASE:c?c.key:`${spec.client?spec.client+'｜':''}${spec.name}`,QQPART:`${spec.w}×${spec.d}×${spec.h}｜${spec.ct}｜${p.name}｜${spec.mode}｜${spec.want||''}`,QQNUM:spec.n,QQGOOD:spec.g,QQMEMO:(spec.meth||[]).concat(f.memo?[f.memo.replace(/\n/g,' ')]:[]).join('・')});
-    S.packLog=(S.packLog||[]).concat({id:rec.QQRID,d:spec.at+' '+hm(Date.now()),src:'設計',case:(c?c.client+'｜'+c.item:(spec.client?spec.client+'｜':'')+spec.name),caseKey:c?c.key:'',ct:spec.ct,n:String(spec.n),size:`${spec.w}×${spec.d}×${spec.h}`,mode:spec.mode,want:spec.want||'',g:spec.g||'',memo:(spec.meth||[]).concat(f.memo?[f.memo]:[]).join('・')});
+    if(ADMIN){const a=(cfg('packSpecs')||[]).filter(x=>!((x.caseKey||x.name)===(spec.caseKey||spec.name)));spec.memo=f.memo||'';spec.man=f.man?Object.assign({},f.man):null;spec.at=ymd(Date.now())+' '+hm(Date.now());delete f.editing;a.push(spec);S.packSpecs=a;save();publishConf(null);return;}
+    const rec=queue({QQKIND:'梱包',QQDATE:spec.at,QQCASE:c?c.key:`${spec.client?spec.client+'｜':''}${spec.name}`,QQPART:`${spec.w}×${spec.d}×${spec.h}｜${spec.ct}｜${p.name}｜${spec.mode}｜${spec.want||''}｜${f.man?[f.man.nx,f.man.ny,f.man.rx,f.man.ry,f.man.L,f.man.swap?1:0].join(','):''}`,QQNUM:spec.n,QQGOOD:spec.g,QQMEMO:(spec.meth||[]).concat(f.memo?[f.memo.replace(/\n/g,' ')]:[]).join('・')});
+    S.packLog=(S.packLog||[]).concat({id:rec.QQRID,d:spec.at+' '+hm(Date.now()),src:'設計',case:(c?c.client+'｜'+c.item:(spec.client?spec.client+'｜':'')+spec.name),caseKey:c?c.key:'',ct:spec.ct,n:String(spec.n),size:`${spec.w}×${spec.d}×${spec.h}`,mode:spec.mode,want:spec.want||'',g:spec.g||'',man:f.man?Object.assign({},f.man):null,memo:(spec.meth||[]).concat(f.memo?[f.memo]:[]).join('・')});
     const wasEdit=!!f.editing;delete f.editing;save();sendSheet(rec,wasEdit?'指示書を新しい版に更新しました':'入れ方の見本を残しました（指示書つき）');});};
-  const sv=$('#pkSave');if(sv)sv.onclick=()=>{const c=caseBy(f.key);const p=packFor({w:+f.w,d:+f.d,h:+f.h},cartons().find(x=>x.id===f.ct),f.mode,f.meth,+f.g||0,f.want).p;if(!p||!p.total){toast('梱包できない条件です');return;}if(!c&&!sv.dataset.nm){askName(null,(n)=>{sv.dataset.nm=n;sv.click();});return;}const nm0=sv.dataset.nm;delete sv.dataset.nm;
+  const sv=$('#pkSave');if(sv)sv.onclick=()=>{const c=caseBy(f.key);const p=packFor({w:+f.w,d:+f.d,h:+f.h},cartons().find(x=>x.id===f.ct),f.mode,f.meth,+f.g||0,f.want,f.man).p;if(!p||!p.total){toast('梱包できない条件です');return;}if(!c&&!sv.dataset.nm){askName(null,(n)=>{sv.dataset.nm=n;sv.click();});return;}const nm0=sv.dataset.nm;delete sv.dataset.nm;
     S.packs.push({name:c?c.item:(nm0||`${f.w}×${f.d}×${f.h}の箱`),w:f.w,d:f.d,h:f.h,g:f.g,ct:f.ct,mode:f.mode,meth:f.meth,n:p.total});save();render();toast('保存しました');};
-  const a4=$('#pkA4');if(a4)a4.onclick=()=>{const c=caseBy(f.key);packDoc({w:+f.w,d:+f.d,h:+f.h,g:+f.g||0,ct:f.ct,mode:f.mode,meth:f.meth||[],want:f.want,client:c?c.client:(f.cl||''),item:c?c.item:(f.nm||''),qty:+f.qty||0,caseKey:c?c.key:'',memo:f.memo||''});};
+  const a4=$('#pkA4');if(a4)a4.onclick=()=>{const c=caseBy(f.key);packDoc({w:+f.w,d:+f.d,h:+f.h,g:+f.g||0,ct:f.ct,mode:f.mode,meth:f.meth||[],want:f.want,man:f.man,client:c?c.client:(f.cl||''),item:c?c.item:(f.nm||''),qty:+f.qty||0,caseKey:c?c.key:'',memo:f.memo||''});};
   $$('[data-wk]').forEach(el=>el.onclick=()=>{f.wk=el.dataset.wk;render();});
   $$('[data-ws]').forEach(el=>el.onclick=()=>{f.ws=el.dataset.ws;render();});
   $$('[data-wwho]').forEach(el=>el.onclick=()=>{f.wwho=f.wwho===el.dataset.wwho?'':el.dataset.wwho;render();});
