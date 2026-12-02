@@ -451,7 +451,7 @@ const V={}, B={};
 
 /* ----- ホーム ----- */
 const ROLES={'':'すべて使う','att':'勤怠専用（入口に置く端末）','work':'作業用（出退勤を出さない）'};
-const APP_VER='12/2 12:01',APP_BUILD=202612021201;   // 画面の一番下に表示（どの版で開いているか確認用）
+const APP_VER='12/2 12:22',APP_BUILD=202612021222;   // 画面の一番下に表示（どの版で開いているか確認用）
 const role=()=>S.role!==undefined&&S.role!==null?S.role:(REAL_ADMIN?'':'work');   // スタッフの端末は、決めていなければ「作業用」
 function roleFoot(){return `<button class="btn block" id="hardUp" style="margin-top:10px">🔄 アプリを最新にする</button><p class="note" style="margin:4px 0 0;text-align:center;font-size:11px">アプリの版：${APP_VER}</p><p class="note" style="margin-top:6px;text-align:center"><a href="#" id="roleBtn" style="color:inherit">この端末の役割：${esc(ROLES[role()]||ROLES[''])} ▸</a></p>`;}
 function roleSheet(){const m=sheet(`<h2 style="margin-top:0">この端末の役割</h2><p class="note">端末ごとに決めます。まちがって押すのを防ぐための設定です。</p>
@@ -1124,8 +1124,25 @@ function packDoc(sp){const ct=cartons().find(x=>x.id===sp.ct)||cartons()[0];cons
    ${ph.length?`<div style="margin-top:8px;font-size:13px"><b>📷 この品物の梱包写真</b>${ph.some(x=>x.url)?`<div class="thumbs" style="margin-top:6px">${ph.filter(x=>x.url).slice(0,4).map(x=>`<figure><img src="${esc(x.url)}" style="max-width:100%;border-radius:6px"><figcaption>${esc(x.d||'')} ${esc(x.title||'')}</figcaption></figure>`).join('')}</div>`:''}${ph.some(x=>!x.url)?`<div class="note">${ph.filter(x=>!x.url).map(x=>esc((x.d||'')+' '+(x.title||x.memo||'写真'))).join('／')}（Dropbox「現場アプリ/梱包」）</div>`:''}</div>`:''}</div>
    <div class="btns noprint"><button class="btn fill" id="mPrint">印刷・PDF</button>${sp.src?'<button class="btn" id="mEdit">✏️ 直す・更新する</button>':''}<button class="btn" id="mClose">閉じる</button></div>
    <p class="note noprint">スマホは画面を保存（スクリーンショット）でも使えます。${sp.src?'「直す・更新する」で中身を直して残すと、次からは新しい版が開きます。':''}</p>`);
-  m.querySelector('#mPrint').onclick=()=>window.print();m.querySelector('#mClose').onclick=()=>m.remove();
+  m.querySelector('#mPrint').onclick=()=>docOut(m,`梱包指示書_${(sp.item||sp.client||'').replace(/[\\/:*?"<>|\s]/g,'')||'無題'}`);m.querySelector('#mClose').onclick=()=>m.remove();
   const me=m.querySelector('#mEdit');if(me)me.onclick=()=>{m.remove();ui.tab='design';ui.f={w:String(sp.w),d:String(sp.d),h:String(sp.h),g:sp.g?String(sp.g):'',qty:'',ct:sp.ct,mode:sp.mode||'side',meth:(sp.meth||[]).slice(),want:sp.want?String(sp.want):'',man:sp.man?Object.assign({},sp.man):undefined,key:sp.caseKey&&caseBy(sp.caseKey)?sp.caseKey:'',memo:sp.memo||'',nm:sp.caseKey&&caseBy(sp.caseKey)?'':(sp.item||''),cl:sp.client||'',editing:(sp.item||'')};render();scrollTo(0,0);toast('直したら下の「📌 見本として残す」を押してね（新しい版になります）');};}
+const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function loadJs(u){return new Promise((ok,ng)=>{if(document.querySelector(`script[src="${u}"]`))return ok();const e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=()=>ng(new Error('load '+u));document.head.appendChild(e);});}
+async function docPdf(el){await loadJs('lib/html2canvas.min.js');await loadJs('lib/jspdf.umd.min.js');
+  const nb=[...el.querySelectorAll('.noprint')];nb.forEach(x=>x.style.display='none');
+  const box=document.createElement('div');box.style.cssText='position:fixed;left:-10000px;top:0;width:760px;background:#fff;padding:16px';const cl=el.cloneNode(true);cl.querySelectorAll('.noprint').forEach(x=>x.remove());cl.querySelectorAll('svg').forEach(v=>{if(v.getAttribute('width')==='100%'){v.setAttribute('width','49%');v.style.cssText='display:inline-block;vertical-align:top;margin-right:1%';}});box.appendChild(cl);document.body.appendChild(box);
+  try{const cv=await html2canvas(box,{scale:2,backgroundColor:'#ffffff',useCORS:true,windowWidth:800});
+    const pdf=new jspdf.jsPDF({unit:'mm',format:'a4'});const W=200,ph=287,h=cv.height*W/cv.width;
+    if(h<=ph*1.35){const k=Math.min(1,ph/h);pdf.addImage(cv.toDataURL('image/jpeg',.92),'JPEG',5+(W-W*k)/2,5,W*k,h*k);}else if(0)pdf.addImage(cv.toDataURL('image/jpeg',.92),'JPEG',5,5,W,h);
+    else{const pxPage=Math.floor(cv.width*ph/W);for(let y=0,i=0;y<cv.height;y+=pxPage,i++){const c=document.createElement('canvas');c.width=cv.width;c.height=Math.min(pxPage,cv.height-y);c.getContext('2d').drawImage(cv,0,-y);if(i)pdf.addPage();pdf.addImage(c.toDataURL('image/jpeg',.92),'JPEG',5,5,W,c.height*W/cv.width);}}
+    return pdf.output('blob');}finally{box.remove();nb.forEach(x=>x.style.display='');}}
+async function docOut(m,name){if(!IOS){window.print();return;}
+  const b=m.querySelector('#mPrint');const t=b.textContent;b.textContent='PDFを作っています…';b.disabled=true;
+  try{const el=m.querySelector('.sheetA4')||m;const blob=await docPdf(el);const f=new File([blob],name+'.pdf',{type:'application/pdf'});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:name});}catch(e){if(e.name!=='AbortError')throw e;}}
+    else{const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);}
+  }catch(e){toast('PDFを作れませんでした。画面を保存（スクショ）してください');console.error(e);}
+  finally{b.textContent=t;b.disabled=false;}}
 function packPhotos(sp){const key=(sp.caseKey||'')+'',it=(sp.item||'').replace(/\s/g,'');if(!it&&!key)return [];
   return (BOARD.packs||[]).filter(x=>x.src==='写真'&&((key&&x.caseKey===key)||(it&&(x.case||'').replace(/\s/g,'').includes(it.slice(0,10)))));}
 function askName(c,cb,cur){const m=sheet(`<h2 style="margin:0 0 4px">何の箱の梱包ですか？</h2><p class="note" style="margin-top:0">あとで見て分かるように品名を残します。</p>
@@ -1234,7 +1251,7 @@ V.pack=()=>{const t=ui.tab||'mihon';const f=ui.f||(ui.f={w:'',d:'',h:'',g:'',qty
       ${p.custom?`<p class="note">指定 ${p.total}個入り（最大は ${mx}個）。すき間は緩衝材などで埋めてください。</p>`:''}${p.wantOver?`<p class="note" style="color:var(--stop)">${p.wantOver}個は入りません。最大 ${mx}個です。</p>`:''}`;})()}
     <div class="big3"><div><span>入り数</span><b>${p.total}個</b></div><div><span>必要カートン</span><b>${need||'—'}${need?'箱':''}</b></div><div><span>満箱の重さ</span><b>${g?r2(full)+'kg':'—'}</b></div></div>
     ${packHow(p,PF.ce)}
-    <details style="margin:6px 0" ${f.man?'open':''}><summary class="note" style="cursor:pointer;font-weight:700;color:var(--ink)">✋ 入れ方を自分で指定する（実際に詰めた並べ方）</summary>
+    <details style="margin:8px 0" ${f.man?'open':''}><summary style="cursor:pointer;list-style:none;display:block;text-align:center;padding:12px;border:2px solid var(--main);border-radius:12px;font-weight:700;font-size:16px;color:var(--main);background:#fff">✋ 入れ方を自分で指定する<div style="font-size:12px;font-weight:400;color:#666">実際の並べ方が違うときはここ</div></summary>
      <div style="display:grid;grid-template-columns:auto 1fr 1fr;gap:6px;align-items:center;margin-top:6px;font-size:14px">
       <div></div><div class="note" style="text-align:center">ヨコ</div><div class="note" style="text-align:center">タテ</div>
       <div>1段目</div><input id="mnx" type="number" inputmode="numeric" value="${f.man?f.man.nx:p.nx}"><input id="mny" type="number" inputmode="numeric" value="${f.man?f.man.ny:p.ny}">
