@@ -304,7 +304,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const pad=n=>String(n).padStart(2,'0');
 const hm=t=>{const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes());};
 const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());};
-const md=s=>{const [y,m,d]=s.split('-');return (+m)+'/'+(+d);};
+const md=s=>{const [y,m,d]=String(s||'').slice(0,10).split('-');return (+m)+'/'+(+d);};
 const WD='日月火水木金土';const wd=s=>WD[new Date(s+'T00:00').getDay()];
 const hms=ms=>{ms=Math.max(0,ms);const s=Math.floor(ms/1000);return pad(Math.floor(s/3600))+':'+pad(Math.floor(s%3600/60))+':'+pad(s%60);};
 const r1=x=>Math.round(x*10)/10,r2=x=>Math.round(x*100)/100;
@@ -330,7 +330,9 @@ const gotTime=()=>{const t=BOARD.gotAt||BOARD.updated;return t?new Date(String(t
 function syncArrived(){if(!BOARD.got)return;const got=new Set(BOARD.got);let ch=false;(S.sentLog||[]).forEach(r=>{if(!r._ok&&got.has(r.QQRID)){r._ok=Date.now();ch=true;}});if(ch){pruneSent();save();}}
 function pruneSent(){const now=Date.now();S.sentLog=(S.sentLog||[]).filter(r=>!r._ok||r._ok>now-7*86400000); // 到着確認できたものだけ7日で片付ける
   const ok=S.sentLog.filter(r=>r._ok);if(ok.length>200){const drop=new Set(ok.slice(0,ok.length-200).map(r=>r.QQRID));S.sentLog=S.sentLog.filter(r=>!drop.has(r.QQRID));}}
-function missing(){const t=gotTime();if(!t||!BOARD.got)return [];const got=new Set(BOARD.got);return (S.sentLog||[]).filter(r=>!r._ok&&r._sent<t-10*60000&&!got.has(r.QQRID)&&r.QQKIND!=='テスト');}
+function samePack(y,x){return y.src==='設計'&&x.src==='設計'&&(y.caseKey||y.case)===(x.caseKey||x.case)&&y.size===x.size&&y.ct===x.ct&&String(y.d||'').slice(0,10)>=String(x.d||'').slice(0,10);}
+function packArrived(r){if(r.QQKIND!=='梱包')return false;return (BOARD.packs||[]).some(y=>y.src==='設計'&&y.caseKey===r.QQCASE&&r.QQPART&&r.QQPART.startsWith(y.size+'｜'+y.ct+'｜')&&String(y.d||'').slice(0,10)>=String(r.QQDATE||''));}
+function missing(){const t=gotTime();if(!t||!BOARD.got)return [];const got=new Set(BOARD.got);return (S.sentLog||[]).filter(r=>!r._ok&&r._sent<t-10*60000&&!got.has(r.QQRID)&&!packArrived(r)&&r.QQKIND!=='テスト');}
 const waiting=()=>{const ms=new Set(missing().map(r=>r.QQRID));return (S.sentLog||[]).filter(r=>!r._ok&&!ms.has(r.QQRID));};
 function queue(rec){rec.QQRID=rec.QQRID||rid();rec.QQNAME=rec.QQNAME||rec.QQWORKERS||'';rec._t=Date.now();S.unsent.push(rec);save();return rec;}
 function sendSheet(rec,title){
@@ -451,7 +453,7 @@ const V={}, B={};
 
 /* ----- ホーム ----- */
 const ROLES={'':'すべて使う','att':'勤怠専用（入口に置く端末）','work':'作業用（出退勤を出さない）'};
-const APP_VER='12/2 12:22',APP_BUILD=202612021222;   // 画面の一番下に表示（どの版で開いているか確認用）
+const APP_VER='12/2 18:01',APP_BUILD=202612021801;   // 画面の一番下に表示（どの版で開いているか確認用）
 const role=()=>S.role!==undefined&&S.role!==null?S.role:(REAL_ADMIN?'':'work');   // スタッフの端末は、決めていなければ「作業用」
 function roleFoot(){return `<button class="btn block" id="hardUp" style="margin-top:10px">🔄 アプリを最新にする</button><p class="note" style="margin:4px 0 0;text-align:center;font-size:11px">アプリの版：${APP_VER}</p><p class="note" style="margin-top:6px;text-align:center"><a href="#" id="roleBtn" style="color:inherit">この端末の役割：${esc(ROLES[role()]||ROLES[''])} ▸</a></p>`;}
 function roleSheet(){const m=sheet(`<h2 style="margin-top:0">この端末の役割</h2><p class="note">端末ごとに決めます。まちがって押すのを防ぐための設定です。</p>
@@ -997,7 +999,7 @@ B.maint=()=>{const f=ui.f;const p=(a,k)=>$$(`[${a}]`).forEach(el=>el.onclick=()=
 /* ----- 写真 ----- */
 const PCAT=()=>Object.keys(cfg('photo')||{});
 const PABOUT=['品物・案件','作業のやり方','段取り・準備','機械・道具','置き場・環境','安全'];
-function packList(){const L=[].concat((BOARD.packs||[]).map(x=>Object.assign({},x)),(S.packLog||[]).filter(x=>!(BOARD.packs||[]).some(y=>y.id===x.id)).map(x=>Object.assign({mine:1},x)),
+function packList(){const L=[].concat((BOARD.packs||[]).map(x=>Object.assign({},x)),(S.packLog||[]).filter(x=>!(BOARD.packs||[]).some(y=>y.id===x.id||samePack(y,x))).map(x=>Object.assign({mine:1},x)),
   (cfg('packSpecs')||[]).map(x=>({d:x.at||'',src:'仕様',case:(x.client?x.client+'｜':'')+(x.name||''),caseKey:x.caseKey||'',ct:x.ct,n:x.n,size:`${x.w}×${x.d}×${x.h}`,mode:x.mode,want:x.want,g:x.g,man:x.man||null,memo:(x.meth||[]).concat(x.memo?[x.memo]:[]).join('・')})));
   return L.sort((a,b)=>(b.d||'').localeCompare(a.d||'')||((b.mine?1:0)-(a.mine?1:0)));}
 function mihonHtml(){const q=(ui.mq||'').trim();const seen={};const L=packList().filter(x=>{if(!x.size)return true;const k=(x.case||x.caseKey||'').replace(/｜[①-⑳0-9]+$/,'').replace(/\s/g,'');if(seen[k]){seen[k].old=(seen[k].old||0)+1;seen[k].first=x.d;return false;}seen[k]=x;return true;}).filter(x=>!q||[x.case,x.memo,x.ct,x.title].join(' ').toLowerCase().includes(q.toLowerCase()));
