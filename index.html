@@ -453,7 +453,7 @@ const V={}, B={};
 
 /* ----- ホーム ----- */
 const ROLES={'':'すべて使う','att':'勤怠専用（入口に置く端末）','work':'作業用（出退勤を出さない）'};
-const APP_VER='12/3 12:15',APP_BUILD=202612031215;   // 画面の一番下に表示（どの版で開いているか確認用）
+const APP_VER='12/3 13:05',APP_BUILD=202612031305;   // 画面の一番下に表示（どの版で開いているか確認用）
 const role=()=>S.role!==undefined&&S.role!==null?S.role:(REAL_ADMIN?'':'work');   // スタッフの端末は、決めていなければ「作業用」
 function roleFoot(){return `<button class="btn block" id="hardUp" style="margin-top:10px">🔄 アプリを最新にする</button><p class="note" style="margin:4px 0 0;text-align:center;font-size:11px">アプリの版：${APP_VER}</p><p class="note" style="margin-top:6px;text-align:center"><a href="#" id="roleBtn" style="color:inherit">この端末の役割：${esc(ROLES[role()]||ROLES[''])} ▸</a></p>`;}
 function roleSheet(){const m=sheet(`<h2 style="margin-top:0">この端末の役割</h2><p class="note">端末ごとに決めます。まちがって押すのを防ぐための設定です。</p>
@@ -1013,7 +1013,7 @@ V.att=()=>{const now=Date.now(),d=ymd(now),P=ui.p||'';const a=P?attDay(P,d):null
    ${a&&a.in?`<p class="note" style="text-align:center">出勤 ${hm(a.in)}${(a.aways||[]).map(x=>`・中抜け ${hm(x[0])}〜${x[1]?hm(x[1]):''}`).join('')}${a.out?`・退勤 ${hm(a.out)}`:''}　勤務 ${r1(attCalc(a,P)/60)}h</p>`:''}
    ${!a?`<label class="person" style="margin-top:12px" id="early"><span class="box">${ui.early?'✓':''}</span>今日は始業前から働く（打刻時刻から数える）</label>`:''}
    <div class="chips c2" style="margin-top:12px">
-    <button class="btn fill big" id="aIn" ${a?'disabled':''}>出勤</button><button class="btn stop big" id="aOut" ${(a&&(a.out||a.away||a.off))?'disabled':''}>退勤</button>
+    <button class="btn fill big" id="aIn" ${a?'disabled':''}>出勤${(()=>{const pf=prof(P);const now=ui.tm?new Date(d+'T'+ui.tm+':00').getTime():Date.now();return !a&&pf.cap&&now<new Date(d+'T'+pf.start+':00').getTime()?`<div style="font-size:12px;font-weight:400">定時 ${pf.start} で記録</div>`:'';})()}</button><button class="btn stop big" id="aOut" ${(a&&(a.out||a.away||a.off))?'disabled':''}>退勤</button>
     <button class="btn warn" id="aAway" ${!a||a.out||a.away||a.off?'disabled':''}>中抜け</button><button class="btn" id="aBack" ${!a||!a.away?'disabled':''}>戻り</button></div>
    ${a?`<button class="btn block" id="aFix" style="margin-top:10px;border:2px solid var(--main);color:var(--main);font-weight:700">✏️ 今日の打刻を直す・やり直す<div style="font-size:12px;font-weight:400;color:#666">時刻の直し・人の間違い・取り消し</div></button>`:''}
    <p class="note" style="margin:10px 0 0">※出退勤の記録は<b>端末ごと</b>です（端末どうしで同期しません）。出勤した端末と別の端末で退勤するときは、出勤時刻も入れてください。</p>
