@@ -127,7 +127,7 @@ const BUILTIN = {
   preMats: ['紙','生地'],
   hariMethods: ['手加工','クルミ機','ラッパー','自動表紙','ハイエンド加工'],
   profiles: {}, places:['トイレ','休憩室','作業場','事務所','外回り'], defectUrl:'',                                // 名前ごとの勤務時間 {type,start,end,breaks}
-  photo: {}, paperLocs:['棚1','棚2','棚3','パレット']
+  photo: {}, paperLocs:['棚1','棚2','棚3','パレット'], memoWriters:['中野','松岡']
 };
 const CARTONS = [
   {id:'IS-No.2',size:'80',L:334,W:239,H:140,g:350},{id:'IS-No.3',size:'100',L:360,W:340,H:250,g:650},
@@ -148,7 +148,7 @@ S=Object.assign({name:'',staff:null,machines:null,forms:null,workStart:null,brea
   jobs:[],unsent:[],att:{},maint:[],weights:[],photos:[],packs:[]},S||{});
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{});}catch(e){}
 if(!S.born){S.born=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
-const SHARED_KEYS=['paperLocs','staff','machines','preProcs','preParts','preMats','hariParts','hariMethods','profiles','cartons','forms','photo','places','defectUrl','packSpecs','packOpt','kaizenDone','kaizenGoal','aliases'];
+const SHARED_KEYS=['paperLocs','staff','machines','preProcs','preParts','preMats','hariParts','hariMethods','profiles','cartons','forms','photo','places','defectUrl','packSpecs','packOpt','kaizenDone','kaizenGoal','aliases','memoWriters','leadCode'];
 let CONF={},confState='loading',ADMIN=null,ART=null,REAL_ADMIN=false;
 const has=v=>v!==null&&v!==undefined;
 const cfg=k=>{if(SHARED_KEYS.includes(k)){if(ADMIN&&has(S[k]))return S[k];if(has(CONF[k]))return CONF[k];}return has(S[k])?S[k]:BUILTIN[k];};
@@ -371,6 +371,7 @@ function render0(){clearInterval(tick);
   if(REAL_ADMIN&&!ADMIN){const bn=document.createElement('div');bn.style.cssText='position:fixed;left:10px;right:10px;bottom:10px;z-index:60;background:#3b3a34;color:#fff;border-radius:14px;padding:10px 14px;display:flex;align-items:center;gap:10px;font-size:14px';
     bn.innerHTML='<span style="flex:1">👀 スタッフの画面で表示中</span><button class="btn sm" id="pvBack">管理者に戻る</button>';$('#app').appendChild(bn);bn.querySelector('#pvBack').onclick=()=>{ADMIN=true;render();};}}
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){e.preventDefault();go(g.dataset.go);}});
+document.addEventListener('click',e=>{const g=e.target.closest('[data-memo-new]');if(g){e.preventDefault();memoSheet({per:g.dataset.memoNew});}});
 function sheet(html){const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="sheet">${html}</div>`;document.body.appendChild(m);
   m.addEventListener('click',e=>{if(e.target===m)m.remove();});return m;}
 function confirmSheet(msg,ok,fn){const m=sheet(`<p style="margin-top:0">${esc(msg)}</p><button class="btn stop block" id="mOk">${esc(ok)}</button><button class="btn block" id="mNo">やめる</button>`);
@@ -453,16 +454,18 @@ const V={}, B={};
 
 /* ----- ホーム ----- */
 const ROLES={'':'すべて使う','att':'勤怠専用（入口に置く端末）','work':'作業用（出退勤を出さない）'};
-const APP_VER='12/3 21:41',APP_BUILD=202612032141;   // 画面の一番下に表示（どの版で開いているか確認用）
+const isLead=()=>role()==='lead'||(ADMIN&&typeof admOk==='function'&&admOk());
+const APP_VER='12/4 08:48',APP_BUILD=202612040848;   // 画面の一番下に表示（どの版で開いているか確認用）
 const role=()=>S.role!==undefined&&S.role!==null?S.role:(REAL_ADMIN?'':'work');   // スタッフの端末は、決めていなければ「作業用」
 function roleFoot(){return `<button class="btn block" id="hardUp" style="margin-top:10px">🔄 アプリを最新にする</button><p class="note" style="margin:4px 0 0;text-align:center;font-size:11px">アプリの版：${APP_VER}</p><p class="note" style="margin-top:6px;text-align:center"><a href="#" id="roleBtn" style="color:inherit">この端末の役割：${esc(ROLES[role()]||ROLES[''])} ▸</a></p>`;}
 function roleSheet(){const m=sheet(`<h2 style="margin-top:0">この端末の役割</h2><p class="note">端末ごとに決めます。まちがって押すのを防ぐための設定です。</p>
   ${Object.entries(ROLES).map(([k,v])=>`<button class="btn block ${(role()===k)?'fill':''}" data-role="${k}" style="margin-bottom:8px">${esc(v)}</button>`).join('')}
-  ${REAL_ADMIN?'':`<p class="note" style="margin:6px 0 4px">変えるときは合言葉を入れてください</p><input id="roleCode" type="password" autocapitalize="off" autocorrect="off" autocomplete="off" style="text-align:center" placeholder="合言葉">`}
+  ${REAL_ADMIN?'':`<p class="note" style="margin:6px 0 4px">変えるときは合言葉を入れてください（「責任者」は社長が決めた責任者コード）</p><input id="roleCode" type="password" autocapitalize="off" autocorrect="off" autocomplete="off" style="text-align:center" placeholder="合言葉／責任者コード">`}
   <button class="btn block" id="roleNo">やめる</button>${REAL_ADMIN?'':'<p class="note" style="text-align:center;margin-top:10px"><a href="#" id="admIn">管理者としてログイン</a></p>'}`);
   m.querySelector('#roleNo').onclick=()=>m.remove();const ai=m.querySelector('#admIn');if(ai)ai.onclick=e=>{e.preventDefault();m.remove();adminLoginSheet();};
   m.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>{if(!REAL_ADMIN){let c='';try{c=localStorage.getItem(CODEKEY)||'';}catch(e){}const v=(m.querySelector('#roleCode')||{}).value||'';
-    if(!c||normCode(v)!==normCode(c)){toast('合言葉がちがうみたい');return;}}
+    if(b.dataset.role==='lead'){const h=cfg('leadCode');if(!h||sha8(normCode(v))!==h){toast(h?'責任者コードがちがうみたい':'責任者コードがまだ決まっていません（社長に聞いてね）');return;}}
+    else if(!c||normCode(v)!==normCode(c)){toast('合言葉がちがうみたい');return;}}
     S.role=b.dataset.role;ADMIN=REAL_ADMIN&&S.role==='';save();m.remove();view='home';render();toast('この端末の役割：'+ROLES[S.role]);});}
 B.home=()=>{const rb=$('#roleBtn');if(rb)rb.onclick=e=>{e.preventDefault();roleSheet();};const ub=$('#updCases');if(ub)ub.onclick=()=>{let p;try{p=ROOM.sendToClaudeSession({label:'受注一覧から案件を更新',action:'update_cases',note:'受注一覧を読み直して現場アプリの案件を更新してください'},{deliver:'send'});}catch(e){toast('送れませんでした');return;}
     p.then(()=>toast('Claudeに更新を頼みました。チャットを確認してください')).catch(()=>{toast('このままでは送れません。チャットで「案件を更新して」と送ってください');chkSend();});};};
@@ -479,14 +482,15 @@ function homeMain(){const today=ymd(Date.now());const dd=new Date();const inN=Ob
  const attState=inN?`出勤中 ${inN}人`:'出勤・退勤・中抜け';
  return `<div class="wrap" style="padding-top:18px">
  <div class="hello">${hakosuke(72,homeMood())}<div class="msg"><span>${dd.getMonth()+1}月${dd.getDate()}日（${WD[dd.getDay()]}）</span><b>${greet()}</b>
-  <div class="bubble">${esc(homeMsg())}</div></div></div>
+  <div style="display:flex;gap:8px;align-items:stretch;margin-top:6px"><div class="bubble" style="flex:1;margin:0;font-size:14px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(homeMsg())}</div>
+  <a href="#" data-go="team" title="今月のみんなの積み重ね" style="flex:0 0 74px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 4px;border:2px solid #bfe0cf;border-radius:14px;background:#f3faf5;text-decoration:none;color:#2b2b2b;text-align:center"><span style="font-size:20px;line-height:1">🌱</span><b style="font-size:11px;font-weight:800;line-height:1.2;color:#2b5a3f">今月の<br>積み重ね</b></a></div></div></div>
  ${BOARD.posts.length?`<div class="card news" data-go="board" style="cursor:pointer;padding:12px 14px"><div class="note">📌 お知らせ ${md(BOARD.posts[0].d)}${S.seenPost!==BOARD.posts[0].d+BOARD.posts[0].title?'<span class="new">NEW</span>':''}</div><b style="font-size:17px">${esc(BOARD.posts[0].title)}</b>${BOARD.posts[0].body?`<div class="note" style="margin-top:2px">${esc(String(BOARD.posts[0].body).slice(0,40))}${String(BOARD.posts[0].body).length>40?'…':''}</div>`:''}</div>`:''}
  ${S.unsent.length?`<div class="alert">未送信の記録が <b>${S.unsent.length}件</b> あります。<a href="#" data-go="unsent">送る</a></div>`:''}
  ${missing().length?`<div class="alert">送ったはずの記録が <b>${missing().length}件</b> 届いていません。<a href="#" data-go="unsent">確認する</a></div>`:''}
  <div class="grid">
   <div class="tile main" data-go="nippo"><span class="ico">${IC.nippo}</span><span>作業日報<small>${(DATA.days[ymd(Date.now())]||[]).length?`今日の予定 ${new Set((DATA.days[ymd(Date.now())]||[]).map(i=>i.key)).size}件・タップしてスタート`:'予定から案件を選んでスタート'}</small>${S.jobs.length?`<span class="badge">作業中 ${S.jobs.length}件</span>`:''}</span></div>
+  <div class="tile wide" data-go="memo" style="border-color:#c9d3e6;background:#f6f8fc"><span class="ico" style="background:#e3e8f2;color:#2f3e5c">📒</span><span>現場メモ<small>状況・人・案件・糊・設備・気づきを残す</small></span></div>
   ${role()==='work'?'':`<div class="tile wide" data-go="att"><span class="ico" style="background:#fdecd9;color:#e08a3c">${IC.att}</span><span>出退勤<small>${attState}</small></span></div>`}
-  <div class="tile wide" data-go="team" style="border-color:#bfe0cf;background:#f3faf5"><span class="ico" style="background:#e2f2e8;color:var(--main)">🌱</span><span>今月のみんなの積み重ね<small>${BOARD.month&&BOARD.month.ym===ymd(Date.now()).slice(0,7)?`作業記録 ${BOARD.month.work}件・提案 ${BOARD.month.idea}件・実現  ${(cfg('kaizenDone')||[]).filter(x=>(x.d||'').startsWith(ymd(Date.now()).slice(0,7))).length}件`:'みんなの行動が、いい現場をつくる'}</small></span></div>
   <div class="tile" data-go="pack"><span class="ico" style="background:#f6e7d3;color:#b98a52">${IC.pack}</span>梱包・重量<small>入り数・配置図</small></div>
   <div class="tile" data-go="paper"><span class="ico" style="background:#efe9dc;color:#8a6d3b">📄</span>紙の在庫<small>入庫・出庫・探す</small></div>
   <div class="tile" data-go="maint"><span class="ico" style="background:#e5eefa;color:#5b8fc7">${IC.maint}</span>${tileBadge('maint')}機械メンテ<small>点検・修理・機械の清掃</small></div>
@@ -527,6 +531,7 @@ V.nippo=()=>{
    ${jobMeta(j)?`<div class="qnow">${jobMeta(j)}</div>`:''}
    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0"><button class="btn sm" data-swap="${j.id}">👥 人の入れ替え</button><button class="btn sm" data-mid="${j.id}">⏪ 途中から記録・開始を直す</button>${j.caseKey!=='（案件以外）'?`<button class="btn sm" data-edit="${j.id}">✏️ 工程を直す</button>`:''}${/^前加工｜/.test(j.part)&&j.caseKey!=='（案件以外）'?`<button class="btn sm" data-psw="${j.id}">🔀 部品を切り替える</button>`:''}${/^貼り｜/.test(j.part)?`<button class="btn sm" data-msw="${j.id}">🔀 貼り方を変える</button>`:''}${/^検品・梱包/.test(j.part)?`<button class="btn sm" data-go="pack">📦 入れ方見本</button>`:''}${(j.kakeOut||[]).length?`<span class="note" style="align-self:center">掛け持ち（ついで）：${esc(j.kakeOut.join('・'))}</span>`:''}</div>
    ${j.pre?`<div class="note" style="color:var(--ink)">開始前に ${j.pre}個 済み（今日の目標から引いています）</div>`:''}
+   ${(()=>{const M=memoAll().filter(x=>x.case&&x.case===j.caseKey);return M.length?`<details style="margin:4px 0;background:#f5f9ef;border-radius:10px;padding:6px 10px"><summary style="font-weight:700;font-size:14px">📒 この案件のメモ（${M.length}）：${esc(M[0].text.slice(0,24))}${M[0].text.length>24?'…':''}</summary>${M.slice(0,5).map(x=>`<div class="note" style="color:var(--ink);margin:6px 0 0">${md(x.d)} ${esc(x.who)}：${esc(x.text)}</div>`).join('')}</details>`:'';})()}
    <div class="btns">${j.pauseStart?`<button class="btn fill" data-resume="${j.id}">再開</button>`:`<button class="btn warn" data-pause="${j.id}">中断</button>`}
     <button class="btn" data-finish="${j.id}">完了</button><button class="btn sm" data-cancel="${j.id}" style="margin-left:auto;border-color:#bbb;color:#888">取消</button></div></div>`;}).join('');
   return bar('作業日報','home')+`<div class="wrap">${jobs}
@@ -906,10 +911,10 @@ function attRec(P,d,a){const pf=prof(P);
     QQMEMO:[a.off,whyTxt(a),a.whyNote||'',a.note||'',a.fix||''].filter(Boolean).join('・')});a.rid=rec.QQRID;save();return rec;}
   const awayMin=r1((a.aways||[]).reduce((s,x)=>s+((x[1]||a.out)-x[0]),0)/60000);const f=attFlags(P,d,a);
   const ot=f.ot&&attCapped(P,a)?`定時で記録（実際の退勤 ${hm(a.out)}）`:f.ot?(a.ot==='ok'?`残業${f.ot}分（申請済み）`:a.ot==='flow'?`残業${f.ot}分（未申請・作業の流れ）`:a.ot==='no'?`所定外${f.ot}分（残業にしない）`:`所定外${f.ot}分`):'';
-  const pe=new Date(d+'T'+pf.end+':00').getTime(),cap=attCapped(P,a)&&a.out>pe,ps=new Date(d+'T'+pf.start+':00').getTime(),capIn=attCapped(P,a)&&a.in<ps;
+  const pe=new Date(d+'T'+pf.end+':00').getTime(),cap=attCapped(P,a)&&a.out>pe,ps=new Date(d+'T'+pf.start+':00').getTime(),capIn=attCapped(P,a)&&!a.early&&a.in<ps;
   const rec=queue({QQRID:a.rid,QQKIND:'勤怠',QQDATE:d,QQWORKERS:P,QQNUM:1,QQCASE:attStatus(P,d,a),QQSTART:hm(capIn?ps:a.in),QQEND:hm(cap?pe:a.out),QQWORK:r1(attCalc(a,P)),QQPAUSE:awayMin,
     QQADJ:(a.aways||[]).map(x=>`${hm(x[0])}-${hm(x[1]||a.out)}`).join('・'),QQPART:`${pf.type} ${pf.start}-${pf.end}`,
-    QQMEMO:[f.hol?'休日出勤':'',capIn?`定時で記録（実際の出勤 ${hm(a.in)}）`:'',a.early&&!attCapped(P,a)?'始業前から勤務':'',f.late?`遅刻${f.late}分`:'',f.early?`早退${f.early}分`:'',ot,whyTxt(a),a.whyNote||'',a.note||'',a.fix||''].filter(Boolean).join('・')});
+    QQMEMO:[f.hol?'休日出勤':'',capIn?`定時で記録（実際の出勤 ${hm(a.in)}）`:'',a.early?'始業前から勤務':'',f.late?`遅刻${f.late}分`:'',f.early?`早退${f.early}分`:'',ot,whyTxt(a),a.whyNote||'',a.note||'',a.fix||''].filter(Boolean).join('・')});
   a.rid=rec.QQRID;save();return rec;}
 function whyTxt(a){return a.why?'理由：'+a.why+(a.why2?'（'+a.why2+'）':''):'';}
 function attCancel(P,d,rid,why){return queue({QQKIND:'取消',QQDATE:d,QQCASE:'勤怠',QQPART:'勤怠',QQWORKERS:P,QQMEMO:'取消 '+rid+(why?'（'+why+'）':'')});}
@@ -936,7 +941,7 @@ function attCalc(a,P){ // 勤務分（その人の始業・休憩で計算）
   if(!a||!a.in) return 0; const pf=prof(P||a.who||''); const ws=pf.start; const day=ymd(a.in); const capped=attCapped(P||a.who||'',a);
   let end=a.out||Date.now(); if(capped) end=Math.min(end,new Date(day+'T'+pf.end+':00').getTime());
   let st=a.in; const sched=new Date(day+'T'+ws+':00').getTime();
-  if((capped||!a.early)&&st<sched) st=sched;
+  if(!a.early&&st<sched) st=sched;
   let mins=Math.max(0,(end-st)/60000);
   // 中抜け
   const aways=(a.aways||[]).map(x=>[x[0],x[1]||end]);
@@ -953,7 +958,7 @@ function attEdit(P,d0,opt){opt=opt||{};const today=ymd(Date.now());let dd=d0||to
    <div id="eIn">
     <div class="chips c2"><div><span class="lbl">出勤</span><input type="time" id="eI"></div><div><span class="lbl">退勤（まだなら空）</span><input type="time" id="eO"></div></div>
     <div class="note" style="margin-top:8px">中抜け（あれば）</div><div class="chips c2"><div><span class="lbl">から</span><input type="time" id="eA1"></div><div><span class="lbl">まで</span><input type="time" id="eA2"></div></div>
-    <label class="person" style="margin-top:8px" id="eE"><span class="box"></span>始業前から働いた（出勤時刻から数える）</label>
+    <label style="margin-top:8px;display:flex;align-items:center;gap:10px;cursor:pointer"><input type="checkbox" id="eE" style="width:26px;height:26px;accent-color:var(--main);margin:0">始業前から働いた（出勤時刻から数える）</label>
     <div id="eOt"><div class="note" style="margin-top:8px">残業の扱い（終業より15分以上おそいとき）${prof(P).cap?'<b>・この人は定時で記録（申請済みの残業だけ数える）</b>':''}</div><div class="chips c3">${Object.entries(OTK).map(([k,v])=>`<div class="chip" data-ot="${k}" style="font-size:13px">${esc(v)}</div>`).join('')}</div></div>
    </div>
    <div id="eOff"><div class="chips c2">${OFFK.map(k=>`<div class="chip" data-off="${k}">${k}</div>`).join('')}</div></div>
@@ -971,7 +976,7 @@ function attEdit(P,d0,opt){opt=opt||{};const today=ymd(Date.now());let dd=d0||to
   const paint=()=>{$m('#eIn').style.display=mode==='in'?'':'none';$m('#eOff').style.display=mode==='off'?'':'none';
     m.querySelectorAll('[data-mode]').forEach(x=>x.classList.toggle('on',x.dataset.mode===mode));m.querySelectorAll('[data-off]').forEach(x=>x.classList.toggle('on',x.dataset.off===off));
     m.querySelectorAll('[data-why]').forEach(x=>x.classList.toggle('on',x.dataset.why===why));m.querySelectorAll('[data-w2]').forEach(x=>x.classList.toggle('on',x.dataset.w2===why2));$m('#eS').style.display=why==='私用'?'':'none';m.querySelectorAll('[data-ot]').forEach(x=>x.classList.toggle('on',x.dataset.ot===ot));
-    m.querySelectorAll('[data-q]').forEach(x=>x.classList.toggle('on',x.dataset.q===Q));$m('#eE .box').textContent=early?'✓':'';
+    m.querySelectorAll('[data-q]').forEach(x=>x.classList.toggle('on',x.dataset.q===Q));$m('#eE').checked=early;
     $m('#eOk').textContent=Q!==P?`${Q}さんに付け替えて記録`:(mode==='off'||$m('#eO').value?'記録して送る':'記録する（退勤はあとで）');};
   const load=()=>{const x=A()[dd];$m('#eDel').style.display=x?'':'none';
     if(x){mode=x.off?'off':'in';off=x.off||'';why=x.why||'';why2=x.why2||'';ot=x.ot||'';early=!!x.early;$m('#eN').value=x.whyNote||'';$m('#eI').value=x.in?hm(x.in):'';$m('#eO').value=x.out?hm(x.out):'';
@@ -985,7 +990,7 @@ function attEdit(P,d0,opt){opt=opt||{};const today=ymd(Date.now());let dd=d0||to
   m.querySelectorAll('[data-w2]').forEach(x=>x.onclick=()=>{why2=why2===x.dataset.w2?'':x.dataset.w2;paint();});
   m.querySelectorAll('[data-ot]').forEach(x=>x.onclick=()=>{ot=ot===x.dataset.ot?'':x.dataset.ot;paint();});
   m.querySelectorAll('[data-q]').forEach(x=>x.onclick=()=>{Q=x.dataset.q;paint();});
-  $m('#eE').onclick=()=>{early=!early;paint();};$m('#eO').oninput=paint;
+  $m('#eE').onchange=()=>{early=$m('#eE').checked;paint();};$m('#eO').oninput=paint;
   $m('#eNo').onclick=()=>m.remove();
   $m('#eDel').onclick=()=>confirmSheet(`${P}さんの ${md(dd)} の記録を取り消しますか？`,'取り消す',()=>{const old=A()[dd];delete A()[dd];save();m.remove();render();
     if(old&&old.rid){sendSheet(attCancel(P,dd,old.rid,'打刻の取り消し'),`${md(dd)} の記録を取り消しました（取り消しを送ってね）`);}else toast('取り消しました');});
@@ -1017,9 +1022,9 @@ V.att=()=>{const now=Date.now(),d=ymd(now),P=ui.p||'';const a=P?attDay(P,d):null
   ${P?`<div class="card">
    <div class="clock"><span class="note">${d.replace(/-/g,'/')}（${wd(d)}）</span><b id="clk">${ui.tm||hm(now)}</b><span class="note">${esc(P)}・${st}</span></div>
    ${a&&a.in?`<p class="note" style="text-align:center">出勤 ${hm(a.in)}${(a.aways||[]).map(x=>`・中抜け ${hm(x[0])}〜${x[1]?hm(x[1]):''}`).join('')}${a.out?`・退勤 ${hm(a.out)}`:''}　勤務 ${r1(attCalc(a,P)/60)}h</p>`:''}
-   ${!a?`<label class="person" style="margin-top:12px" id="early"><span class="box">${ui.early?'✓':''}</span>今日は始業前から働く（打刻時刻から数える）</label>`:''}
+   ${!a?`<label class="person ${ui.early?'on':''}" style="margin-top:12px;cursor:pointer;display:flex;align-items:center;gap:10px"><input type="checkbox" id="early" ${ui.early?'checked':''} style="width:26px;height:26px;accent-color:var(--main);margin:0">今日は始業前から働く（打刻時刻から数える）</label>`:''}
    <div class="chips c2" style="margin-top:12px">
-    <button class="btn fill big" id="aIn" ${a?'disabled':''}>出勤${(()=>{const pf=prof(P);const now=ui.tm?new Date(d+'T'+ui.tm+':00').getTime():Date.now();return !a&&pf.cap&&now<new Date(d+'T'+pf.start+':00').getTime()?`<div style="font-size:12px;font-weight:400">定時 ${pf.start} で記録</div>`:'';})()}</button><button class="btn stop big" id="aOut" ${(a&&(a.out||a.away||a.off))?'disabled':''}>退勤</button>
+    <button class="btn fill big" id="aIn" ${a?'disabled':''}>出勤${(()=>{const pf=prof(P);const now=ui.tm?new Date(d+'T'+ui.tm+':00').getTime():Date.now();return !a&&pf.cap&&!ui.early&&now<new Date(d+'T'+pf.start+':00').getTime()?`<div style="font-size:12px;font-weight:400">定時 ${pf.start} で記録</div>`:'';})()}</button><button class="btn stop big" id="aOut" ${(a&&(a.out||a.away||a.off))?'disabled':''}>退勤</button>
     <button class="btn warn" id="aAway" ${!a||a.out||a.away||a.off?'disabled':''}>中抜け</button><button class="btn" id="aBack" ${!a||!a.away?'disabled':''}>戻り</button></div>
    ${a?`<button class="btn block" id="aFix" style="margin-top:10px;border:2px solid var(--main);color:var(--main);font-weight:700">✏️ 今日の打刻を直す・やり直す<div style="font-size:12px;font-weight:400;color:#666">時刻の直し・人の間違い・取り消し</div></button>`:''}
    <p class="note" style="margin:10px 0 0">※出退勤の記録は<b>端末ごと</b>です（端末どうしで同期しません）。出勤した端末と別の端末で退勤するときは、出勤時刻も入れてください。</p>
@@ -1037,7 +1042,7 @@ B.att=()=>{$$('[data-p]').forEach(el=>el.onclick=()=>{ui.p=el.dataset.p;ui.tm=''
   const T=()=>{if(!ui.tm)return Date.now();return new Date(ymd(Date.now())+'T'+ui.tm+':00').getTime();};
   const proxy=()=>ui.tm?'時刻指定':'';
   const d=ymd(Date.now());S.att[P]=S.att[P]||{};const A=S.att[P];
-  const e=$('#early');if(e)e.onclick=()=>{ui.early=!ui.early;render();};
+  const e=$('#early');if(e)e.onchange=()=>{ui.early=e.checked;render();};
   $('#aIn').onclick=()=>{const a={in:T(),aways:[],early:!!ui.early,note:proxy(),who:P};const go=()=>{A[d]=a;ui.tm='';save();render();toast(P+'さん 出勤｜'+pick(HK.in));};
     const f=attFlags(P,d,a);if(f.late>=5)whySheet(`${P}さん 遅刻 ${f.late}分`,'理由があれば選んでください（任意）',(w,n,w2)=>{a.why=w;a.why2=w2;a.whyNote=n;go();});else go();};
   $('#aAway').onclick=()=>{A[d].aways.push([T(),null]);A[d].away=true;if(ui.tm)A[d].note='時刻指定';ui.tm='';save();render();};
@@ -1538,10 +1543,56 @@ V.mine=()=>{const t=ADMIN?(ui.tab||'att'):(ui.tab&&ui.tab!=='att'?ui.tab:'mt');c
 B.mine=()=>{$$('[data-tab]').forEach(el=>el.onclick=()=>{ui.tab=el.dataset.tab;render();});$$('[data-p]').forEach(el=>el.onclick=()=>{ui.p=el.dataset.p;render();});};
 
 /* ----- 設定 ----- */
+/* ===== 現場メモ（指定した人が、数字にならない現場の様子を記録する） ===== */
+const MEMO_TAGS=['状況','人','案件','糊','環境','設備','対応','改善の経過','あとでやる','よかった'];
+function sha8(t){let h1=0x811c9dc5,h2=0x1000193;for(const ch of String(t)){const c=ch.codePointAt(0);h1=Math.imul(h1^c,16777619)>>>0;h2=Math.imul(h2+c,2246822519)>>>0;}return (h1.toString(36)+h2.toString(36));}
+const memoPeriod=(t)=>{const d=new Date(t||Date.now()),h=d.getHours()+d.getMinutes()/60;return h<12.5?'午前':h<15.5?'午後':'一日のまとめ';};
+function memoAll(){const L=(BOARD.memos||[]).slice();const ids=new Set(L.map(x=>x.id));(S.memoLog||[]).forEach(x=>{if(!ids.has(x.id))L.push(Object.assign({mine:1},x));});return L.sort((a,b)=>(b.d+(b.t||'')).localeCompare(a.d+(a.t||'')));}
+function memoPrompt(){if(!isLead())return '';const me=S.me||'';const d=ymd(Date.now()),h=new Date().getHours()+new Date().getMinutes()/60;
+  const per=h>=11.5&&h<13.5?'午前':h>=15.5?'一日のまとめ':'';if(!per)return '';if(memoAll().some(x=>x.d===d&&x.mine&&x.per===per)||(S.memoLog||[]).some(x=>x.d===d&&x.per===per))return '';
+  return `<div class="card" data-memo-new="${per}" style="cursor:pointer;border:2px solid #2f3e5c;background:#eef1f7;padding:12px 14px"><b>📒 管理者：${per==='午前'?'午前の部のまとめを残す':'一日のまとめを残す'}</b><div class="note" style="margin:2px 0 0">状況・人・案件・糊・環境・設備・対応など、気づいたことを一言でも</div></div>`;}
+function memoCard(x){return `<div class="card" style="padding:10px 12px"><div class="note" style="margin:0">${md(x.d)} ${esc(x.t||'')}・<b style="color:var(--ink)">${esc(x.who||'')}</b>・${esc(x.per||'')}${x.mine&&!x.id?'':''}${x.mine?'<span class="note"> （この端末・反映待ち）</span>':''}</div>
+  ${(x.tags||[]).length?`<div style="margin:4px 0">${x.tags.map(t=>`<span class="tag" style="font-size:12px;padding:1px 8px;border-radius:10px;background:#eef3e6;color:#4d6b2e;margin-right:4px">${esc(t)}</span>`).join('')}</div>`:''}
+  ${x.case?`<div class="note" style="margin:0">📦 ${esc(x.case)}</div>`:''}<div style="white-space:pre-wrap;margin-top:4px">${esc(x.text||'')}</div></div>`;}
+function memoSheet(o){o=o||{};const W=cfg('staff');let who=W.includes(S.me)?S.me:'',per=o.per||memoPeriod(),tags=[],cs=o.case||'';
+  const today=ymd(Date.now());const cases=[...new Set((DATA.days[today]||[]).map(i=>i.key).concat((S.jobs||[]).map(j=>j.caseKey)).filter(x=>x&&x!=='（案件以外）'))];
+  const PL={'午前':'午前の部のまとめ','午後':'午後の部のまとめ','一日のまとめ':'一日のまとめ','その時のメモ':'その時メモ'};
+  const m=sheet(`<h2 style="margin:0 0 6px">📒 ${PL[per]||per}</h2>
+   <div class="note">なにについて（押すと下の欄に見出しが入ります・いくつでも）</div><div class="chips">${MEMO_TAGS.map(n=>`<div class="chip" data-mt="${n}" style="font-size:14px">${n}</div>`).join('')}</div>
+   <textarea id="mmT" rows="9" style="margin-top:8px;width:100%;font-size:16px;line-height:1.6" placeholder="上の見出しを押すか、そのまま書いてください。\n例）状況：湿気で紙が反りやすい\n糊：少し濃いめ（水1:糊3）で安定"></textarea>
+   <div class="note" style="margin-top:8px">案件（任意・選ぶと次に同じ案件の作業をするとき表示されます）</div><select id="mmC"><option value="">― なし ―</option>${cases.concat(cs&&!cases.includes(cs)?[cs]:[]).map(c=>`<option ${c===cs?'selected':''}>${esc(c)}</option>`).join('')}</select>
+   <div class="note" style="margin-top:10px">記録した人</div><div class="chips">${W.map(n=>`<div class="chip" data-mw="${esc(n)}">${esc(n)}</div>`).join('')}</div>
+   <button class="btn fill big block" id="mmOk">記録して送る</button><button class="btn block" id="mmNo">やめる</button>`);
+  const $m=q=>m.querySelector(q),ta=$m('#mmT');const paint=()=>{m.querySelectorAll('[data-mw]').forEach(x=>x.classList.toggle('on',x.dataset.mw===who));m.querySelectorAll('[data-mt]').forEach(x=>x.classList.toggle('on',tags.includes(x.dataset.mt)));};
+  m.querySelectorAll('[data-mw]').forEach(x=>x.onclick=()=>{who=x.dataset.mw;paint();});
+  m.querySelectorAll('[data-mt]').forEach(x=>x.onclick=()=>{const t=x.dataset.mt,head=t+'：';let lines=ta.value.split('\n');
+    if(tags.includes(t)){tags=tags.filter(y=>y!==t);const k=lines.findIndex(l=>l.trim()===head);if(k>=0){lines.splice(k,1);ta.value=lines.join('\n').replace(/^\n+/,'');}}
+    else{tags=tags.concat(t);if(!lines.some(l=>l.startsWith(head))){ta.value=(ta.value.replace(/\s+$/,'')?ta.value.replace(/\s+$/,'')+'\n':'')+head;}const pos=ta.value.indexOf(head)+head.length;const e=ta.value.indexOf('\n',pos);const at=e<0?ta.value.length:e;ta.focus();ta.setSelectionRange(at,at);}
+    paint();});
+  $m('#mmNo').onclick=()=>m.remove();
+  $m('#mmOk').onclick=()=>{const text=ta.value.split('\n').filter(l=>!MEMO_TAGS.some(t=>l.trim()===t+'：')).join('\n').trim();if(!text){toast('メモを書いてください');return;}if(!who){toast('記録した人を選んでください');return;}
+    const c=$m('#mmC').value;const rec=queue({QQKIND:'現場メモ',QQDATE:today,QQNAME:who,QQWORKERS:who,QQCASE:c,QQPART:[per].concat(tags).join('｜'),QQMEMO:text.replace(/\n/g,' ／ ')});
+    S.me=who;S.memoLog=(S.memoLog||[]).concat({id:rec.QQRID,d:today,t:hm(Date.now()),who,per,tags,case:c,text}).slice(-60);save();m.remove();render();sendSheet(rec,'メモを記録しました。ありがとう！');};
+  paint();}
+V.memo=()=>{const q=(ui.mq||'').trim().toLowerCase(),tg=ui.mtag||'';const L=memoAll().filter(x=>(!tg||(x.tags||[]).includes(tg)||x.per===tg)&&(!q||JSON.stringify(x).toLowerCase().includes(q)));
+  const todo=memoAll().filter(x=>(x.tags||[]).includes('あとでやる')&&!(S.memoDone||{})[x.id]);
+  return bar('📒 現場メモ','home')+`<div class="wrap"><div class="note" style="margin:0 0 6px">まとめ</div><div class="chips c3">${[['午前','午前の部'],['午後','午後の部'],['一日のまとめ','一日']].map(([k,v])=>`<button class="btn fill" data-mnew="${k}" style="background:#2f3e5c;border-color:#2f3e5c">${v}</button>`).join('')}</div>
+   <button class="btn big block" data-mnew="その時のメモ" style="margin-top:8px;border:2px solid #2f3e5c;color:#2f3e5c;font-weight:700">✏️ その時メモ</button>
+   ${todo.length?`<div class="card" style="border-color:#e0b84c"><b>📌 あとでやる（${todo.length}）</b>${todo.slice(0,8).map(x=>`<div style="display:flex;gap:8px;align-items:flex-start;margin-top:6px"><button class="btn sm" data-mdone="${esc(x.id)}">✓ 済み</button><div style="flex:1"><div class="note" style="margin:0">${md(x.d)}・${esc(x.who)}</div>${esc(x.text)}</div></div>`).join('')}</div>`:''}
+   <input id="mmQ" placeholder="🔍 ことば・案件・名前でさがす（例：糊）" value="${esc(ui.mq||'')}" style="margin:8px 0">
+   <div class="chips">${['','午前','一日のまとめ'].concat(MEMO_TAGS).map(t=>`<div class="chip ${t===tg?'on':''}" data-mtag="${t}" style="font-size:13px">${t||'すべて'}</div>`).join('')}</div>
+   ${L.slice(0,120).map(memoCard).join('')||'<p class="note">まだメモはありません。</p>'}
+
+  </div>`;};
+B.memo=()=>{$$('[data-mnew]').forEach(x=>x.onclick=()=>memoSheet({per:x.dataset.mnew}));$$('[data-mtag]').forEach(x=>x.onclick=()=>{ui.mtag=x.dataset.mtag;render();});
+  $$('[data-mdone]').forEach(x=>x.onclick=()=>{S.memoDone=Object.assign({},S.memoDone,{[x.dataset.mdone]:Date.now()});save();render();toast('済みにしました');});
+  const qi=$('#mmQ');if(qi)qi.oninput=()=>{ui.mq=qi.value;const p=qi.selectionStart;render();const n=$('#mmQ');if(n){n.focus();n.setSelectionRange(p,p);}};
+  $$('[data-mww]').forEach(x=>x.onclick=()=>{const n=x.dataset.mww,w=cfg('memoWriters');S.memoWriters=w.includes(n)?w.filter(y=>y!==n):w.concat(n);save();render();});
+  const pb=$('#mwPub');if(pb)pb.onclick=()=>{const v=($('#lcIn')||{}).value||'';if(v.trim())S.leadCode=sha8(normCode(v));save();publishConf(pb);};};
 V.adminfeed=()=>{if(!ADMIN){view='home';return V.home();}
   if(!ui.af){ui.af={st:'load'};fetch('admin.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(o=>o?dec3(o):null).then(d=>{ui.af={st:d?'ok':'none',d};render();}).catch(()=>{ui.af={st:'err'};render();});}
-  const A=ui.af,tab=ui.aft||'dash',k=ui.afk||'改善提案',q=(ui.afq||'').trim().toLowerCase();
-  const all=(A.d&&A.d.items)||[];const KS=['改善提案','作業日報','写真','梱包','メンテ','不良','掲示板','勤怠','重量'].filter(x=>all.some(i=>i.kind===x));
+  const A=ui.af,tab=ui.aft||'dash',k=ui.afk||'現場メモ',q=(ui.afq||'').trim().toLowerCase();
+  const all=(A.d&&A.d.items)||[];const KS=['現場メモ','改善提案','作業日報','写真','梱包','メンテ','不良','掲示板','勤怠','重量'].filter(x=>all.some(i=>i.kind===x));
   const items=all.filter(x=>(k==='すべて'||x.kind===k)&&(!q||JSON.stringify(x).toLowerCase().includes(q)));
   const msg=A.st==='load'?'<p class="note">読み込み中…</p>':A.st==='none'?'<p class="note">まだありません（次の自動更新で作られます）。</p>':A.st==='err'?'<p class="note">読めませんでした。管理者でログインし直してください。</p>':'';
   const card=x=>x.kind==='作業日報'?`<div class="card"><div class="note">${esc(x.date)} ${esc(x.start)}〜${esc(x.end)}・<b style="color:var(--ink)">${esc(x.who||'')}</b>${x.n?`（${esc(x.n)}人）`:''}</div><div>${esc(x.case||'')}</div><div><b>${esc(x.part||'')}</b>${x.qty?`・<b>${esc(x.qty)}</b>個`:''}${x.mh?`・${esc(x.mh)}人時`:''}${x.bad&&x.bad!=='0'?`・不良${esc(x.bad)}`:''}</div>${x.memo?`<div class="note" style="white-space:pre-wrap">${esc(x.memo)}</div>`:''}</div>`
