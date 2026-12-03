@@ -453,7 +453,7 @@ const V={}, B={};
 
 /* ----- ホーム ----- */
 const ROLES={'':'すべて使う','att':'勤怠専用（入口に置く端末）','work':'作業用（出退勤を出さない）'};
-const APP_VER='12/3 12:00',APP_BUILD=202612031200;   // 画面の一番下に表示（どの版で開いているか確認用）
+const APP_VER='12/3 12:15',APP_BUILD=202612031215;   // 画面の一番下に表示（どの版で開いているか確認用）
 const role=()=>S.role!==undefined&&S.role!==null?S.role:(REAL_ADMIN?'':'work');   // スタッフの端末は、決めていなければ「作業用」
 function roleFoot(){return `<button class="btn block" id="hardUp" style="margin-top:10px">🔄 アプリを最新にする</button><p class="note" style="margin:4px 0 0;text-align:center;font-size:11px">アプリの版：${APP_VER}</p><p class="note" style="margin-top:6px;text-align:center"><a href="#" id="roleBtn" style="color:inherit">この端末の役割：${esc(ROLES[role()]||ROLES[''])} ▸</a></p>`;}
 function roleSheet(){const m=sheet(`<h2 style="margin-top:0">この端末の役割</h2><p class="note">端末ごとに決めます。まちがって押すのを防ぐための設定です。</p>
@@ -924,7 +924,7 @@ function aliasOf(n){const A=cfg('aliases')||{};let x=n,i=0;while(A[x]&&i++<9)x=A
 function applyAliases(){const A=cfg('aliases')||{};if(!Object.keys(A).length||!S.jobs)return;let ch=false;
   S.jobs.forEach(j=>{['workers','workers0','kakeOut','kake'].forEach(k=>{if(Array.isArray(j[k])){const v=j[k].map(aliasOf);if(v.join()!==j[k].join()){j[k]=[...new Set(v)];ch=true;}}});(j.wlog||[]).forEach(w=>{const v=w.w.map(aliasOf);if(v.join()!==w.w.join()){w.w=v;ch=true;}});});
   if(S.att){Object.keys(S.att).forEach(n=>{const a=aliasOf(n);if(a!==n){S.att[a]=Object.assign({},S.att[n],S.att[a]||{});delete S.att[n];ch=true;}});}if(ch)save();}
-function prof(n){const base={type:'正社員',start:'08:30',end:'17:30',breaks:['12:00-13:00']};return Object.assign(base,(cfg('profiles')||{})[n]||{});}
+function prof(n){const base={type:'正社員',start:'08:30',end:'17:30',breaks:['12:00-13:00'],cap:true};return Object.assign(base,(cfg('profiles')||{})[n]||{});}
 function attDay(name,d){S.att[name]=S.att[name]||{};return S.att[name][d];}
 function attCalc(a,P){ // 勤務分（その人の始業・休憩で計算）
   if(!a||!a.in) return 0; const pf=prof(P||a.who||''); const ws=pf.start; const day=ymd(a.in); const capped=attCapped(P||a.who||'',a);
@@ -1557,7 +1557,7 @@ V.settings=()=>{if(!ADMIN){view='home';return V.home();}const t=ui.tab||'staff';
   body=`<div class="card"><h2>名前・勤務時間</h2>${cfg('staff').map((n,i)=>`<div class="li"><span class="t" data-edit="${esc(n)}" style="cursor:pointer"><b>${esc(n)}</b> <span class="note">${esc(prof(n).type)} ${esc(prof(n).start)}〜${esc(prof(n).end)} ✎</span></span>${mvBtns('staff',i)}<button class="btn sm" data-ren="staff:${i}">✎</button><button class="x" data-del="staff:${i}">×</button></div>
    ${e===n?`<div style="background:var(--main2);border-radius:16px;padding:12px;margin-bottom:8px">
     <div class="note">区分</div><div class="chips c2">${['正社員','パート'].map(x=>`<div class="chip ${pf.type===x?'on':''}" data-pt="${x}">${x}</div>`).join('')}</div>
-    <label class="person" style="margin-top:8px" id="pCap"><span class="box">${pf.cap?'✓':''}</span>定時で記録する（扶養の範囲など。申請済みの残業だけ数える）</label>
+    <label class="person" style="margin-top:8px" id="pCap"><span class="box">${pf.cap?'✓':''}</span>定時で記録する（全員はじめからオン。申請済みの残業だけ数える）</label>
     <div class="note" style="margin-top:8px">始業</div><div class="chips c4">${['08:00','08:30','09:00','09:30','10:00','13:00'].map(x=>`<div class="chip ${pf.start===x?'on':''}" data-ps="${x}">${x}</div>`).join('')}</div>
     <div class="note" style="margin-top:8px">終業</div><div class="chips c4">${['12:00','14:00','15:00','16:00','17:00','17:30'].map(x=>`<div class="chip ${pf.end===x?'on':''}" data-pe="${x}">${x}</div>`).join('')}</div>
     <div class="note" style="margin-top:8px">休憩（自動で引く）</div><div class="chips c2">${['12:00-13:00','12:00-12:45','10:00-10:15','15:00-15:15'].map(x=>`<div class="chip ${pf.breaks.includes(x)?'on':''}" data-pb="${x}">${x}</div>`).join('')}</div></div>`:''}`).join('')||'<p class="note">まだいません。</p>'}
