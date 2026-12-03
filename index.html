@@ -334,7 +334,7 @@ function samePack(y,x){return y.src==='設計'&&x.src==='設計'&&(y.caseKey||y.
 function packArrived(r){if(r.QQKIND!=='梱包')return false;return (BOARD.packs||[]).some(y=>y.src==='設計'&&y.caseKey===r.QQCASE&&r.QQPART&&r.QQPART.startsWith(y.size+'｜'+y.ct+'｜')&&String(y.d||'').slice(0,10)>=String(r.QQDATE||''));}
 function missing(){const t=gotTime();if(!t||!BOARD.got)return [];const got=new Set(BOARD.got);return (S.sentLog||[]).filter(r=>!r._ok&&r._sent<t-10*60000&&!got.has(r.QQRID)&&!packArrived(r)&&r.QQKIND!=='テスト');}
 const waiting=()=>{const ms=new Set(missing().map(r=>r.QQRID));return (S.sentLog||[]).filter(r=>!r._ok&&!ms.has(r.QQRID));};
-function queue(rec){rec.QQRID=rec.QQRID||rid();rec.QQNAME=rec.QQNAME||rec.QQWORKERS||'';rec._t=Date.now();S.unsent.push(rec);save();return rec;}
+function queue(rec){if(rec.QQRID)S.unsent=S.unsent.filter(x=>x.QQRID!==rec.QQRID);rec.QQRID=rec.QQRID||rid();rec.QQNAME=rec.QQNAME||rec.QQWORKERS||'';rec._t=Date.now();S.unsent.push(rec);save();return rec;}
 function sendSheet(rec,title){
   const u=formsUrl(rec);
   const hk=HK[KIND_HK[rec.QQKIND]]||HK.done;if(rec.QQKIND==='改善提案')setTimeout(()=>confetti(36),150);
@@ -453,7 +453,7 @@ const V={}, B={};
 
 /* ----- ホーム ----- */
 const ROLES={'':'すべて使う','att':'勤怠専用（入口に置く端末）','work':'作業用（出退勤を出さない）'};
-const APP_VER='12/2 18:01',APP_BUILD=202612021801;   // 画面の一番下に表示（どの版で開いているか確認用）
+const APP_VER='12/3 12:00',APP_BUILD=202612031200;   // 画面の一番下に表示（どの版で開いているか確認用）
 const role=()=>S.role!==undefined&&S.role!==null?S.role:(REAL_ADMIN?'':'work');   // スタッフの端末は、決めていなければ「作業用」
 function roleFoot(){return `<button class="btn block" id="hardUp" style="margin-top:10px">🔄 アプリを最新にする</button><p class="note" style="margin:4px 0 0;text-align:center;font-size:11px">アプリの版：${APP_VER}</p><p class="note" style="margin-top:6px;text-align:center"><a href="#" id="roleBtn" style="color:inherit">この端末の役割：${esc(ROLES[role()]||ROLES[''])} ▸</a></p>`;}
 function roleSheet(){const m=sheet(`<h2 style="margin-top:0">この端末の役割</h2><p class="note">端末ごとに決めます。まちがって押すのを防ぐための設定です。</p>
@@ -887,10 +887,39 @@ function finishJob(j0,endAt){const j=JSON.parse(JSON.stringify(j0));
 }
 
 /* ----- 出退勤 ----- */
-function attRec(P,d,a){const awayMin=r1((a.aways||[]).reduce((s,x)=>s+((x[1]||a.out)-x[0]),0)/60000);const pe=new Date(d+'T'+prof(P).end+':00').getTime();
-  return queue({QQKIND:'勤怠',QQDATE:d,QQWORKERS:P,QQNUM:1,QQSTART:hm(a.in),QQEND:hm(a.out),QQWORK:r1(attCalc(a,P)),QQPAUSE:awayMin,
-    QQADJ:(a.aways||[]).map(x=>`${hm(x[0])}-${hm(x[1]||a.out)}`).join('・'),QQPART:`${prof(P).type} ${prof(P).start}-${prof(P).end}`,
-    QQMEMO:[a.early?'始業前から勤務':'',a.note||'',a.out>pe+60000?'所定外 '+Math.round((a.out-pe)/60000)+'分':''].filter(Boolean).join('・')});}
+const OFFK=['欠勤','有給','代休','休み'],WHY=['体調','通院','手続き関連（役所・銀行）','家族の体調・看病','私用'],SHIYO=['子どもの行事','子どもの手続き','冠婚葬祭','家族の行事','お出かけ・遊び（旅行・記念日・ライブ・買い物など）','その他'],
+  OTK={ok:'上司に申請済み',flow:'作業の流れで延びた',no:'残業にしない'};
+function attCapped(P,a){return a.ot==='no'||(!!prof(P).cap&&a.ot!=='ok');}
+function attFlags(P,d,a){const pf=prof(P),t=v=>new Date(d+'T'+v+':00').getTime(),ps=t(pf.start),pe=t(pf.end);const wdN=new Date(d+'T12:00:00').getDay();
+  const hol=wdN===0||wdN===6,f={hol,late:0,early:0,ot:0};if(a.in&&!hol&&!a.early&&a.in>ps+60000)f.late=Math.round((a.in-ps)/60000);
+  if(a.out&&!hol&&a.out<pe-60000)f.early=Math.round((pe-a.out)/60000);if(a.out&&a.out>pe+60000)f.ot=Math.round((a.out-pe)/60000);return f;}
+function attStatus(P,d,a){if(a.off)return '休み｜'+a.off;const f=attFlags(P,d,a);
+  return [f.hol?'休日出勤':'',f.late?'遅刻':'',f.early?'早退':'',f.ot>=15&&!attCapped(P,a)?(a.ot==='ok'?'残業（申請済み）':'残業（未申請）'):''].filter(Boolean).join('・')||'出勤';}
+function attRec(P,d,a){const pf=prof(P);
+  if(a.off){const rec=queue({QQRID:a.rid,QQKIND:'勤怠',QQDATE:d,QQWORKERS:P,QQNUM:1,QQCASE:'休み｜'+a.off,QQWORK:0,QQPART:`${pf.type} ${pf.start}-${pf.end}`,
+    QQMEMO:[a.off,whyTxt(a),a.whyNote||'',a.note||'',a.fix||''].filter(Boolean).join('・')});a.rid=rec.QQRID;save();return rec;}
+  const awayMin=r1((a.aways||[]).reduce((s,x)=>s+((x[1]||a.out)-x[0]),0)/60000);const f=attFlags(P,d,a);
+  const ot=f.ot&&attCapped(P,a)?`定時で記録（実際の退勤 ${hm(a.out)}）`:f.ot?(a.ot==='ok'?`残業${f.ot}分（申請済み）`:a.ot==='flow'?`残業${f.ot}分（未申請・作業の流れ）`:a.ot==='no'?`所定外${f.ot}分（残業にしない）`:`所定外${f.ot}分`):'';
+  const pe=new Date(d+'T'+pf.end+':00').getTime(),cap=attCapped(P,a)&&a.out>pe,ps=new Date(d+'T'+pf.start+':00').getTime(),capIn=attCapped(P,a)&&a.in<ps;
+  const rec=queue({QQRID:a.rid,QQKIND:'勤怠',QQDATE:d,QQWORKERS:P,QQNUM:1,QQCASE:attStatus(P,d,a),QQSTART:hm(capIn?ps:a.in),QQEND:hm(cap?pe:a.out),QQWORK:r1(attCalc(a,P)),QQPAUSE:awayMin,
+    QQADJ:(a.aways||[]).map(x=>`${hm(x[0])}-${hm(x[1]||a.out)}`).join('・'),QQPART:`${pf.type} ${pf.start}-${pf.end}`,
+    QQMEMO:[f.hol?'休日出勤':'',capIn?`定時で記録（実際の出勤 ${hm(a.in)}）`:'',a.early&&!attCapped(P,a)?'始業前から勤務':'',f.late?`遅刻${f.late}分`:'',f.early?`早退${f.early}分`:'',ot,whyTxt(a),a.whyNote||'',a.note||'',a.fix||''].filter(Boolean).join('・')});
+  a.rid=rec.QQRID;save();return rec;}
+function whyTxt(a){return a.why?'理由：'+a.why+(a.why2?'（'+a.why2+'）':''):'';}
+function attCancel(P,d,rid,why){return queue({QQKIND:'取消',QQDATE:d,QQCASE:'勤怠',QQPART:'勤怠',QQWORKERS:P,QQMEMO:'取消 '+rid+(why?'（'+why+'）':'')});}
+function whySheet(title,sub,cb){const m=sheet(`<h2 style="margin:0 0 4px">${esc(title)}</h2><p class="note" style="margin-top:0">${esc(sub)}</p>
+   <div class="chips c2">${WHY.map(w=>`<div class="chip" data-why="${esc(w)}">${esc(w)}</div>`).join('')}</div>
+   <div id="wS" style="display:none;margin-top:8px"><div class="note">私用の中身（差し支えなければ）</div><div class="chips c2">${SHIYO.map(w=>`<div class="chip" data-w2="${esc(w)}" style="font-size:13px">${esc(w)}</div>`).join('')}</div></div>
+   <input id="wN" placeholder="差し支えなければ一言（例：子どもの参観日、ライブ）" style="margin-top:8px">
+   <p class="note">理由は任意です。現場の画面には出ず、社長・管理者だけが見ます。</p>
+   <button class="btn fill big block" id="wOk">これで記録</button><button class="btn block" id="wSkip">理由なしで記録</button>`);
+  let w='',w2='';const pt=()=>{m.querySelectorAll('[data-why]').forEach(x=>x.classList.toggle('on',x.dataset.why===w));m.querySelectorAll('[data-w2]').forEach(x=>x.classList.toggle('on',x.dataset.w2===w2));m.querySelector('#wS').style.display=w==='私用'?'':'none';};
+  m.querySelectorAll('[data-why]').forEach(el=>el.onclick=()=>{w=w===el.dataset.why?'':el.dataset.why;if(w!=='私用')w2='';pt();});m.querySelectorAll('[data-w2]').forEach(el=>el.onclick=()=>{w2=w2===el.dataset.w2?'':el.dataset.w2;pt();});
+  m.querySelector('#wOk').onclick=()=>{m.remove();cb(w,m.querySelector('#wN').value.trim(),w2);};m.querySelector('#wSkip').onclick=()=>{m.remove();cb('','','');};}
+function otSheet(min,cb,cap){const L=cap?[['no','定時で記録する（片付け・雑談など）'],['ok','上司に申請済みの残業']]:Object.entries(OTK);const m=sheet(`<h2 style="margin:0 0 4px">終業から ${min}分 過ぎています</h2><p class="note" style="margin-top:0">${cap?'この人は定時で記録する設定です。':'残業の扱いを選んでください。'}</p>
+   ${L.map(([k,v],i)=>`<button class="btn ${i===0?'fill':''} big block" data-ot="${k}" style="margin-top:6px">${esc(v)}</button>`).join('')}
+   <p class="note">「作業の流れで延びた」は上司があとで確認します。</p>`);
+  m.querySelectorAll('[data-ot]').forEach(el=>el.onclick=()=>{m.remove();cb(el.dataset.ot);});}
 function aliasOf(n){const A=cfg('aliases')||{};let x=n,i=0;while(A[x]&&i++<9)x=A[x];return x;}
 function applyAliases(){const A=cfg('aliases')||{};if(!Object.keys(A).length||!S.jobs)return;let ch=false;
   S.jobs.forEach(j=>{['workers','workers0','kakeOut','kake'].forEach(k=>{if(Array.isArray(j[k])){const v=j[k].map(aliasOf);if(v.join()!==j[k].join()){j[k]=[...new Set(v)];ch=true;}}});(j.wlog||[]).forEach(w=>{const v=w.w.map(aliasOf);if(v.join()!==w.w.join()){w.w=v;ch=true;}});});
@@ -898,9 +927,10 @@ function applyAliases(){const A=cfg('aliases')||{};if(!Object.keys(A).length||!S
 function prof(n){const base={type:'正社員',start:'08:30',end:'17:30',breaks:['12:00-13:00']};return Object.assign(base,(cfg('profiles')||{})[n]||{});}
 function attDay(name,d){S.att[name]=S.att[name]||{};return S.att[name][d];}
 function attCalc(a,P){ // 勤務分（その人の始業・休憩で計算）
-  if(!a||!a.in) return 0; const end=a.out||Date.now(); const pf=prof(P||a.who||''); const ws=pf.start;
-  let st=a.in; const day=ymd(a.in); const sched=new Date(day+'T'+ws+':00').getTime();
-  if(!a.early&&st<sched) st=sched;
+  if(!a||!a.in) return 0; const pf=prof(P||a.who||''); const ws=pf.start; const day=ymd(a.in); const capped=attCapped(P||a.who||'',a);
+  let end=a.out||Date.now(); if(capped) end=Math.min(end,new Date(day+'T'+pf.end+':00').getTime());
+  let st=a.in; const sched=new Date(day+'T'+ws+':00').getTime();
+  if((capped||!a.early)&&st<sched) st=sched;
   let mins=Math.max(0,(end-st)/60000);
   // 中抜け
   const aways=(a.aways||[]).map(x=>[x[0],x[1]||end]);
@@ -910,14 +940,71 @@ function attCalc(a,P){ // 勤務分（その人の始業・休憩で計算）
   let off=0,cs=null,ce=null;segs.forEach(([s,e])=>{if(cs===null){cs=s;ce=e;}else if(s<=ce){ce=Math.max(ce,e);}else{off+=ce-cs;cs=s;ce=e;}});if(cs!==null)off+=ce-cs;
   return Math.max(0,mins-off/60000);
 }
+function attEdit(P,d0,opt){opt=opt||{};const today=ymd(Date.now());let dd=d0||today,mode=opt.off?'off':'in',Q=P,off='',why='',why2='',ot='',early=false;
+  const m=sheet(`<h2 style="margin:0 0 4px">${esc(P)}さん・${opt.off?'休み・欠勤':opt.late?'あとから入力':'打刻を直す'}</h2>
+   <label class="f" style="margin-top:4px">日付</label><input type="date" id="eD" value="${dd}" max="${today}">
+   <div class="chips c2" style="margin-top:8px"><div class="chip" data-mode="in">出勤した日</div><div class="chip" data-mode="off">休み・欠勤</div></div>
+   <div id="eIn">
+    <div class="chips c2"><div><span class="lbl">出勤</span><input type="time" id="eI"></div><div><span class="lbl">退勤（まだなら空）</span><input type="time" id="eO"></div></div>
+    <div class="note" style="margin-top:8px">中抜け（あれば）</div><div class="chips c2"><div><span class="lbl">から</span><input type="time" id="eA1"></div><div><span class="lbl">まで</span><input type="time" id="eA2"></div></div>
+    <label class="person" style="margin-top:8px" id="eE"><span class="box"></span>始業前から働いた（出勤時刻から数える）</label>
+    <div id="eOt"><div class="note" style="margin-top:8px">残業の扱い（終業より15分以上おそいとき）${prof(P).cap?'<b>・この人は定時で記録（申請済みの残業だけ数える）</b>':''}</div><div class="chips c3">${Object.entries(OTK).map(([k,v])=>`<div class="chip" data-ot="${k}" style="font-size:13px">${esc(v)}</div>`).join('')}</div></div>
+   </div>
+   <div id="eOff"><div class="chips c2">${OFFK.map(k=>`<div class="chip" data-off="${k}">${k}</div>`).join('')}</div></div>
+   <div class="note" style="margin-top:10px">理由（遅刻・早退・休みのとき／任意）</div>
+   <div class="chips c3">${WHY.map(w=>`<div class="chip" data-why="${esc(w)}" style="font-size:13px">${esc(w)}</div>`).join('')}</div>
+   <div id="eS" style="display:none;margin-top:6px"><div class="note">私用の中身（差し支えなければ）</div><div class="chips c2">${SHIYO.map(w=>`<div class="chip" data-w2="${esc(w)}" style="font-size:13px">${esc(w)}</div>`).join('')}</div></div>
+   <input id="eN" placeholder="差し支えなければ一言（例：子どもの参観日、ライブ）" style="margin-top:6px">
+   <p class="note" style="margin:4px 0 0">理由は現場の画面には出ず、社長・管理者だけが見ます。</p>
+   <details style="margin-top:10px" id="eWho"><summary class="note" style="font-size:15px;font-weight:700;color:var(--ink)">👤 人を間違えた（正しい人に付け替える）</summary><div style="margin-top:6px">${whoChips(P,'data-q')}</div></details>
+   <p class="note" id="eInfo" style="color:var(--warn)"></p>
+   <button class="btn fill big block" id="eOk">記録する</button>
+   <button class="btn stop block" id="eDel" style="display:none">この日の記録を取り消す</button>
+   <button class="btn block" id="eNo">やめる</button>`);
+  const $m=q=>m.querySelector(q),A=()=>(S.att[P]=S.att[P]||{});
+  const paint=()=>{$m('#eIn').style.display=mode==='in'?'':'none';$m('#eOff').style.display=mode==='off'?'':'none';
+    m.querySelectorAll('[data-mode]').forEach(x=>x.classList.toggle('on',x.dataset.mode===mode));m.querySelectorAll('[data-off]').forEach(x=>x.classList.toggle('on',x.dataset.off===off));
+    m.querySelectorAll('[data-why]').forEach(x=>x.classList.toggle('on',x.dataset.why===why));m.querySelectorAll('[data-w2]').forEach(x=>x.classList.toggle('on',x.dataset.w2===why2));$m('#eS').style.display=why==='私用'?'':'none';m.querySelectorAll('[data-ot]').forEach(x=>x.classList.toggle('on',x.dataset.ot===ot));
+    m.querySelectorAll('[data-q]').forEach(x=>x.classList.toggle('on',x.dataset.q===Q));$m('#eE .box').textContent=early?'✓':'';
+    $m('#eOk').textContent=Q!==P?`${Q}さんに付け替えて記録`:(mode==='off'||$m('#eO').value?'記録して送る':'記録する（退勤はあとで）');};
+  const load=()=>{const x=A()[dd];$m('#eDel').style.display=x?'':'none';
+    if(x){mode=x.off?'off':'in';off=x.off||'';why=x.why||'';why2=x.why2||'';ot=x.ot||'';early=!!x.early;$m('#eN').value=x.whyNote||'';$m('#eI').value=x.in?hm(x.in):'';$m('#eO').value=x.out?hm(x.out):'';
+      const w=(x.aways||[])[0];$m('#eA1').value=w?hm(w[0]):'';$m('#eA2').value=w&&w[1]?hm(w[1]):'';$m('#eInfo').textContent=`この日の記録があります：${x.off?x.off:'出勤 '+hm(x.in)+(x.out?'・退勤 '+hm(x.out):'・退勤まだ')}${x.rid?'（送信済み→直すと上書き）':''}`;}
+    else{mode=opt.off?'off':'in';off='';why='';why2='';ot='';early=false;$m('#eN').value='';$m('#eI').value=opt.late&&dd!==today?prof(P).start:(dd===today&&!opt.out?'':prof(P).start);$m('#eO').value=opt.out||(dd!==today?prof(P).end:'');$m('#eA1').value='';$m('#eA2').value='';$m('#eInfo').textContent='';}
+    paint();};
+  $m('#eD').onchange=()=>{dd=$m('#eD').value||today;load();};
+  m.querySelectorAll('[data-mode]').forEach(x=>x.onclick=()=>{mode=x.dataset.mode;paint();});
+  m.querySelectorAll('[data-off]').forEach(x=>x.onclick=()=>{off=x.dataset.off;paint();});
+  m.querySelectorAll('[data-why]').forEach(x=>x.onclick=()=>{why=why===x.dataset.why?'':x.dataset.why;if(why!=='私用')why2='';paint();});
+  m.querySelectorAll('[data-w2]').forEach(x=>x.onclick=()=>{why2=why2===x.dataset.w2?'':x.dataset.w2;paint();});
+  m.querySelectorAll('[data-ot]').forEach(x=>x.onclick=()=>{ot=ot===x.dataset.ot?'':x.dataset.ot;paint();});
+  m.querySelectorAll('[data-q]').forEach(x=>x.onclick=()=>{Q=x.dataset.q;paint();});
+  $m('#eE').onclick=()=>{early=!early;paint();};$m('#eO').oninput=paint;
+  $m('#eNo').onclick=()=>m.remove();
+  $m('#eDel').onclick=()=>confirmSheet(`${P}さんの ${md(dd)} の記録を取り消しますか？`,'取り消す',()=>{const old=A()[dd];delete A()[dd];save();m.remove();render();
+    if(old&&old.rid){sendSheet(attCancel(P,dd,old.rid,'打刻の取り消し'),`${md(dd)} の記録を取り消しました（取り消しを送ってね）`);}else toast('取り消しました');});
+  $m('#eOk').onclick=()=>{const ts=v=>new Date(dd+'T'+v+':00').getTime(),old=A()[dd],note=$m('#eN').value.trim();let a;
+    if(mode==='off'){if(!off){toast('休みの種類を選んでください');return;}a={off,why,why2,whyNote:note,who:Q,note:dd!==today?'あとから入力':''};}
+    else{const i=$m('#eI').value,o=$m('#eO').value;if(!i){toast('出勤時刻を入れてください');return;}
+      if(!o&&dd!==today){toast('ほかの日は退勤時刻も入れてください');return;}if(o&&ts(o)<=ts(i)){toast('退勤が出勤より前です');return;}
+      const a1=$m('#eA1').value,a2=$m('#eA2').value;const aways=a1&&a2&&ts(a2)>ts(a1)?[[ts(a1),ts(a2)]]:(a1&&!a2&&!o?[[ts(a1),null]]:[]);
+      a={in:ts(i),aways,away:aways.some(x=>!x[1]),early,ot,why,why2,whyNote:note,who:Q,note:old?'打刻を直した':(dd!==today||opt.late?'あとから入力':'')};if(o)a.out=ts(o);}
+    S.att[Q]=S.att[Q]||{};
+    if(Q===P){if(old&&old.rid)a.rid=old.rid;}
+    else{delete A()[dd];const qo=S.att[Q][dd];if(qo&&qo.rid)a.rid=qo.rid;if(old&&old.rid)a.fix='訂正 '+old.rid;}
+    S.att[Q][dd]=a;save();m.remove();ui.p=Q;
+    if(a.off||a.out){const rec=attRec(Q,dd,a);render();sendSheet(rec,a.off?`${Q}さん ${md(dd)} ${a.off}を記録しました`:`${Q}さん ${md(dd)} の勤務を記録しました（${r1(attCalc(a,Q)/60)}時間）`);}
+    else if(old&&old.rid){const c=attCancel(P,dd,old.rid,'打刻を直した');delete a.rid;delete a.fix;save();render();sendSheet(c,'直しました（前に送った記録の取り消しを送ってね）');}
+    else{render();toast(`${Q}さん 出勤 ${hm(a.in)} を記録しました。退勤はいつもどおり押してね`);}};
+  load();}
 V.att=()=>{const now=Date.now(),d=ymd(now),P=ui.p||'';const a=P?attDay(P,d):null;
-  const st=!a?'未出勤':a.out?'退勤済み':a.away?'中抜け中':'出勤中';
+  const st=!a?'未出勤':a.off?'休み（'+a.off+'）':a.out?'退勤済み':a.away?'中抜け中':'出勤中';
   const month=ui.month||d.slice(0,7);const days=S.att[P]||{};
   const [Y,M]=month.split('-').map(Number);const first=new Date(Y,M-1,1).getDay(),last=new Date(Y,M,0).getDate();
   let cells='';for(let i=0;i<first;i++)cells+='<div class="h"></div>';
   let tot=0,cnt=0;for(let i=1;i<=last;i++){const k=`${month}-${pad(i)}`,x=days[k];const mm=x?attCalc(x,P):0;if(x&&x.in){tot+=mm;cnt++;}
-    cells+=`<div class="${x&&x.in?'w':''}">${i}${x&&x.in?`<b>${r1(mm/60)}h</b>`:''}</div>`;}
-  const today=Object.entries(S.att).filter(([n,x])=>x[d]&&x[d].in).map(([n,x])=>`${esc(n)}：${x[d].out?'退勤':x[d].away?'中抜け中':'出勤中'}`);
+    cells+=`<div class="${x&&x.in?'w':''}">${i}${x&&x.in?`<b>${r1(mm/60)}h</b>`:x&&x.off?`<b style="color:var(--warn)">${esc(x.off)}</b>`:''}</div>`;}
+  const today=Object.entries(S.att).filter(([n,x])=>x[d]&&(x[d].in||x[d].off)).map(([n,x])=>`${esc(n)}：${x[d].off?x[d].off:x[d].out?'退勤':x[d].away?'中抜け中':'出勤中'}`);
   return bar('出退勤','home')+`<div class="wrap"><div class="card">
    <label class="f" style="margin-top:0">誰の打刻？</label>${whoChips(P,'data-p')}
    ${today.length?`<p class="note">今日：${today.join('　')}</p>`:''}</div>
@@ -926,12 +1013,13 @@ V.att=()=>{const now=Date.now(),d=ymd(now),P=ui.p||'';const a=P?attDay(P,d):null
    ${a&&a.in?`<p class="note" style="text-align:center">出勤 ${hm(a.in)}${(a.aways||[]).map(x=>`・中抜け ${hm(x[0])}〜${x[1]?hm(x[1]):''}`).join('')}${a.out?`・退勤 ${hm(a.out)}`:''}　勤務 ${r1(attCalc(a,P)/60)}h</p>`:''}
    ${!a?`<label class="person" style="margin-top:12px" id="early"><span class="box">${ui.early?'✓':''}</span>今日は始業前から働く（打刻時刻から数える）</label>`:''}
    <div class="chips c2" style="margin-top:12px">
-    <button class="btn fill big" id="aIn" ${a?'disabled':''}>出勤</button><button class="btn stop big" id="aOut" ${(a&&(a.out||a.away))?'disabled':''}>退勤</button>
-    <button class="btn warn" id="aAway" ${!a||a.out||a.away?'disabled':''}>中抜け</button><button class="btn" id="aBack" ${!a||!a.away?'disabled':''}>戻り</button></div>
+    <button class="btn fill big" id="aIn" ${a?'disabled':''}>出勤</button><button class="btn stop big" id="aOut" ${(a&&(a.out||a.away||a.off))?'disabled':''}>退勤</button>
+    <button class="btn warn" id="aAway" ${!a||a.out||a.away||a.off?'disabled':''}>中抜け</button><button class="btn" id="aBack" ${!a||!a.away?'disabled':''}>戻り</button></div>
+   ${a?`<button class="btn block" id="aFix" style="margin-top:10px;border:2px solid var(--main);color:var(--main);font-weight:700">✏️ 今日の打刻を直す・やり直す<div style="font-size:12px;font-weight:400;color:#666">時刻の直し・人の間違い・取り消し</div></button>`:''}
    <p class="note" style="margin:10px 0 0">※出退勤の記録は<b>端末ごと</b>です（端末どうしで同期しません）。出勤した端末と別の端末で退勤するときは、出勤時刻も入れてください。</p>
    <details style="margin-top:12px" ${ui.tm?'open':''}><summary class="note" style="font-size:15px">時刻を指定して打刻（代理入力・打刻忘れ）</summary>
     <input type="time" id="aTm" value="${esc(ui.tm||'')}" style="margin-top:8px"><p class="note">時刻を入れると、ボタンはその時刻で記録されます。空にすると今の時刻に戻ります。</p></details>
-   <button class="btn sm block" id="aLateBtn" style="margin-top:10px">打刻忘れの日をあとから入力</button>
+   <div class="chips c2" style="margin-top:10px"><button class="btn" id="aLateBtn">🕘 あとから入力<div style="font-size:12px;color:#666">出勤だけ・1日分・ほかの日</div></button><button class="btn" id="aOffBtn">🌙 休み・欠勤<div style="font-size:12px;color:#666">欠勤・有給・代休・休み</div></button></div>
    <p class="note">${esc(P)}さん（${esc(prof(P).type)}）：${esc(prof(P).start)}〜${esc(prof(P).end)}・休憩 ${esc(prof(P).breaks.join('、')||'なし')}。始業前の打刻は始業から数え、休憩は自動で引きます。退勤時に1日分をまとめて送ります。</p></div>
   ${ADMIN?`<div class="card"><h2 style="font-size:15px">${esc(P)}さんの勤務</h2><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><button class="btn sm" data-mon="-1">‹</button><b style="flex:1;text-align:center">${Y}年${M}月</b><button class="btn sm" data-mon="1">›</button></div>
    <div class="cal">${'日月火水木金土'.split('').map(x=>`<div class="h">${x}</div>`).join('')}${cells}</div>
@@ -944,30 +1032,19 @@ B.att=()=>{$$('[data-p]').forEach(el=>el.onclick=()=>{ui.p=el.dataset.p;ui.tm=''
   const proxy=()=>ui.tm?'時刻指定':'';
   const d=ymd(Date.now());S.att[P]=S.att[P]||{};const A=S.att[P];
   const e=$('#early');if(e)e.onclick=()=>{ui.early=!ui.early;render();};
-  $('#aIn').onclick=()=>{A[d]={in:T(),aways:[],early:!!ui.early,note:proxy(),who:P};ui.tm='';save();render();toast(P+'さん 出勤｜'+pick(HK.in));};
+  $('#aIn').onclick=()=>{const a={in:T(),aways:[],early:!!ui.early,note:proxy(),who:P};const go=()=>{A[d]=a;ui.tm='';save();render();toast(P+'さん 出勤｜'+pick(HK.in));};
+    const f=attFlags(P,d,a);if(f.late>=5)whySheet(`${P}さん 遅刻 ${f.late}分`,'理由があれば選んでください（任意）',(w,n,w2)=>{a.why=w;a.why2=w2;a.whyNote=n;go();});else go();};
   $('#aAway').onclick=()=>{A[d].aways.push([T(),null]);A[d].away=true;if(ui.tm)A[d].note='時刻指定';ui.tm='';save();render();};
   $('#aBack').onclick=()=>{const x=A[d].aways[A[d].aways.length-1];x[1]=T();A[d].away=false;if(ui.tm)A[d].note='時刻指定';ui.tm='';save();render();};
-  $('#aOut').onclick=()=>!A[d]?(toast('この端末に出勤の記録がありません。出勤時刻を入れて退勤してください'),$('#aLateBtn').click(),setTimeout(()=>{const o=document.querySelector('#pO');if(o)o.value=hm(Date.now());},50)):confirmSheet(`${P}さん、退勤しますか？`,'退勤する',()=>{const a=A[d];a.out=T();if(ui.tm)a.note='時刻指定';ui.tm='';save();
-    const rec=attRec(P,d,a);render();sendSheet(rec,`${P}さん お疲れさまでした（${r1(attCalc(a,P)/60)}時間）`);});
-  const lb=$('#aLateBtn');if(lb)lb.onclick=()=>{const t=ymd(Date.now());const ex=d0=>A[d0];
-    const m=sheet(`<h2 style="margin:0 0 4px">${esc(P)}さん・あとから入力</h2><p class="note" style="margin-top:0">打刻を忘れた日の出勤〜退勤を入れます。すでに記録がある日は上書きします。</p>
-     <label class="f">日付</label><input type="date" id="pD" value="${t}" max="${t}">
-     <div class="chips c2"><div><span class="lbl">出勤</span><input type="time" id="pI" value="${esc(prof(P).start)}"></div><div><span class="lbl">退勤</span><input type="time" id="pO" value="${esc(prof(P).end)}"></div></div>
-     <div class="note" style="margin-top:10px">中抜け（あれば）</div><div class="chips c2"><div><span class="lbl">から</span><input type="time" id="pA1"></div><div><span class="lbl">まで</span><input type="time" id="pA2"></div></div>
-     <label class="person" style="margin-top:10px" id="pE"><span class="box"></span>始業前から働いた（出勤時刻から数える）</label>
-     <p class="note" id="pInfo"></p>
-     <button class="btn fill big block" id="pOk">記録して送る</button><button class="btn block" id="pNo">やめる</button>`);
-    let early=false;const pE=m.querySelector('#pE');pE.onclick=()=>{early=!early;pE.querySelector('.box').textContent=early?'✓':'';};
-    const info=()=>{const d0=m.querySelector('#pD').value,x=ex(d0);m.querySelector('#pInfo').textContent=x&&x.in?`この日の記録：出勤 ${hm(x.in)}${x.out?'・退勤 '+hm(x.out):'・退勤なし'}（上書きされます）`:'';
-      if(x&&x.in){m.querySelector('#pI').value=hm(x.in);if(x.out)m.querySelector('#pO').value=hm(x.out);}};
-    m.querySelector('#pD').onchange=info;info();
-    m.querySelector('#pNo').onclick=()=>m.remove();
-    m.querySelector('#pOk').onclick=()=>{const d0=m.querySelector('#pD').value,i=m.querySelector('#pI').value,o=m.querySelector('#pO').value;
-      if(!d0||!i||!o){toast('日付・出勤・退勤を入れてください');return;}const ts=v=>new Date(d0+'T'+v+':00').getTime();
-      if(ts(o)<=ts(i)){toast('退勤が出勤より前です');return;}
-      const a1=m.querySelector('#pA1').value,a2=m.querySelector('#pA2').value;const aways=a1&&a2&&ts(a2)>ts(a1)?[[ts(a1),ts(a2)]]:[];
-      const a={in:ts(i),out:ts(o),aways,early,note:'あとから入力',who:P};A[d0]=a;save();m.remove();
-      const rec=attRec(P,d0,a);render();sendSheet(rec,`${md(d0)} の勤務を記録しました（${r1(attCalc(a,P)/60)}時間）`);};};
+  const finish=(a)=>{const rec=attRec(P,d,a);render();sendSheet(rec,`${P}さん お疲れさまでした（${r1(attCalc(a,P)/60)}時間）`);};
+  $('#aOut').onclick=()=>!A[d]?(toast('この端末に出勤の記録がありません。出勤時刻を入れてください'),attEdit(P,d,{out:hm(Date.now())})):confirmSheet(`${P}さん、退勤しますか？`,'退勤する',()=>{const a=A[d];a.out=T();if(ui.tm)a.note='時刻指定';ui.tm='';save();
+    const f=attFlags(P,d,a);
+    if(f.ot>=15)otSheet(f.ot,k=>{a.ot=k;finish(a);},!!prof(P).cap);
+    else if(f.early>=5)whySheet(`${P}さん 早退 ${f.early}分`,'理由があれば選んでください（任意）',(w,n,w2)=>{if(w||n){a.why=w;a.why2=w2;a.whyNote=n;}finish(a);});
+    else finish(a);});
+  const fx=$('#aFix');if(fx)fx.onclick=()=>attEdit(P,d);
+  $('#aLateBtn').onclick=()=>attEdit(P,d,{late:1});
+  $('#aOffBtn').onclick=()=>attEdit(P,d,{off:1});
   $$('[data-mon]').forEach(el=>el.onclick=()=>{const [y,m]=(ui.month||d.slice(0,7)).split('-').map(Number);const t=new Date(y,m-1+(+el.dataset.mon),1);ui.month=t.getFullYear()+'-'+pad(t.getMonth()+1);render();});
 };
 
@@ -1480,6 +1557,7 @@ V.settings=()=>{if(!ADMIN){view='home';return V.home();}const t=ui.tab||'staff';
   body=`<div class="card"><h2>名前・勤務時間</h2>${cfg('staff').map((n,i)=>`<div class="li"><span class="t" data-edit="${esc(n)}" style="cursor:pointer"><b>${esc(n)}</b> <span class="note">${esc(prof(n).type)} ${esc(prof(n).start)}〜${esc(prof(n).end)} ✎</span></span>${mvBtns('staff',i)}<button class="btn sm" data-ren="staff:${i}">✎</button><button class="x" data-del="staff:${i}">×</button></div>
    ${e===n?`<div style="background:var(--main2);border-radius:16px;padding:12px;margin-bottom:8px">
     <div class="note">区分</div><div class="chips c2">${['正社員','パート'].map(x=>`<div class="chip ${pf.type===x?'on':''}" data-pt="${x}">${x}</div>`).join('')}</div>
+    <label class="person" style="margin-top:8px" id="pCap"><span class="box">${pf.cap?'✓':''}</span>定時で記録する（扶養の範囲など。申請済みの残業だけ数える）</label>
     <div class="note" style="margin-top:8px">始業</div><div class="chips c4">${['08:00','08:30','09:00','09:30','10:00','13:00'].map(x=>`<div class="chip ${pf.start===x?'on':''}" data-ps="${x}">${x}</div>`).join('')}</div>
     <div class="note" style="margin-top:8px">終業</div><div class="chips c4">${['12:00','14:00','15:00','16:00','17:00','17:30'].map(x=>`<div class="chip ${pf.end===x?'on':''}" data-pe="${x}">${x}</div>`).join('')}</div>
     <div class="note" style="margin-top:8px">休憩（自動で引く）</div><div class="chips c2">${['12:00-13:00','12:00-12:45','10:00-10:15','15:00-15:15'].map(x=>`<div class="chip ${pf.breaks.includes(x)?'on':''}" data-pb="${x}">${x}</div>`).join('')}</div></div>`:''}`).join('')||'<p class="note">まだいません。</p>'}
@@ -1547,6 +1625,7 @@ B.settings=()=>{const after=()=>{save();render();};bindAdminCard();
   $$('[data-edit]').forEach(el=>el.onclick=()=>{ui.edit=ui.edit===el.dataset.edit?'':el.dataset.edit;render();});
   const setP=(fn)=>{const n=ui.edit;const all=Object.assign({},cfg('profiles')||{});const cur=prof(n);fn(cur);all[n]=cur;S.profiles=all;after();};
   $$('[data-pt]').forEach(el=>el.onclick=()=>setP(c=>{c.type=el.dataset.pt;if(c.type==='正社員'){c.start='08:30';c.end='17:30';c.breaks=['12:00-13:00'];}else{c.start='09:00';c.end='16:00';}}));
+  const pcap=$('#pCap');if(pcap)pcap.onclick=()=>setP(c=>{c.cap=!c.cap;});
   $$('[data-ps]').forEach(el=>el.onclick=()=>setP(c=>c.start=el.dataset.ps));
   $$('[data-pe]').forEach(el=>el.onclick=()=>setP(c=>c.end=el.dataset.pe));
   $$('[data-pb]').forEach(el=>el.onclick=()=>setP(c=>{const v=el.dataset.pb;c.breaks=c.breaks.includes(v)?c.breaks.filter(x=>x!==v):c.breaks.concat(v);}));
