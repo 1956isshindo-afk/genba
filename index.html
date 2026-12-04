@@ -410,10 +410,11 @@ const HK_IMG={normal:'normal',happy:'happy',yay:'lid_open',lid_open:'lid_open',c
 function hakosuke(size,mood){const px=Math.max(24,Math.min(192,+size||64));const k=HK_IMG[mood]||'normal';
   return `<img src="assets/${k}.png" alt="はこっち" width="${px}" height="${px}" style="flex:none;object-fit:contain;vertical-align:middle" draggable="false">`;}
 const HK={
- morning:['今日も一箱ずつ、丁寧にいこう！','みんなでいい箱をつくろうね','おはようございます！今日もいい箱つくろう','おはよう！まずは出勤ボタンからね','朝の一箱目、いってみよう','おはようございます。角までピシッといこう'],
- day:['今日もよろしくお願いします','いい調子！記録もばっちり','休憩もしっかりとってね','手元の作業、ここから記録できるよ'],
- evening:['おつかれさまでした！','今日もありがとう。退勤ボタン忘れずに','おつかれさま。また明日も角ピシッと'],
- sat:['土曜もおつかれさまです！'],
+ morning:['今日も一箱ずつ、丁寧にいこう！','みんなでいい箱をつくろうね','今日もいい箱つくろう！','まずは出勤ボタンからね','朝の一箱目、いってみよう','今日も角までピシッといこう','今日の段取り、確認できた？','糊の具合、今日はどうかな','朝の一声で、一日が回りだすね','ケガなく安全にいこうね','今日の予定は作業日報から見られるよ','機械の朝チェック、ひと声かけてね'],
+ day:['一箱ずつ、丁寧にいこう','いい調子！記録もばっちり','休憩もしっかりとってね','手元の作業、ここから記録できるよ','終わったら完了を押してね','水分補給、忘れずにね','押し忘れたら「終わった時刻」で直せるよ','お昼に一度「送る」を押すと、午前の分が届くよ','肩の力をぬいて、ていねいにね','その一箱が、誰かの贈り物になるよ'],
+ evening:['今日もありがとう！','退勤ボタン、忘れずにね','また明日も角ピシッと','今日の記録、ちゃんと残ったよ','未送信がないか、最後に確認してね','片付けまでおつかれさま','今日の気づき、現場メモに残してみて','明日の段取り、ひとこと残すと楽だよ'],
+ sat:['土曜もおつかれさまです！','土曜出勤ありがとう！'],
+ nudge:['梱包の入れ方、残すと次がラク！','梱包見本があると、次の人が迷わないよ','紙を使ったら「紙の在庫」で出庫してね','紙が届いたら入庫しておこう','機械の掃除、メンテに一言残そう','機械の調子が気になったらメンテへ','試作や梱包、写真に残しておこう','不良は写真で残すと次に活かせるよ','糊の濃さ、現場メモに残してみて','改善のその後、現場メモで教えてね'],
  done:['今日のひと仕事、未来の一新堂につながるよ','手仕事の積み重ね、ちゃんと残したよ','この記録が次の仕事をラクにするよ','おつかれさま！いい仕事だね','記録ありがとう、助かる！','角までピシッと、ナイス！','この記録が見積もりの力になるよ','ひと区切り！水分補給してね'],
  out:['今日も一新堂を支えてくれてありがとう','今日つくった箱が、誰かのもとに届くね','今日もありがとう！ゆっくり休んでね','おつかれさまでした。また明日！','気をつけて帰ってね'],
  in:['おはよう！今日もよろしく','出勤ありがとう！','今日もいい箱つくろう'],
@@ -444,8 +445,13 @@ function celebrate(kind,title,n,note,big,mood){if(big)confetti(90);const m=sheet
   <button class="btn fill big block" id="mClose">どういたしまして</button></div>`);m.querySelector('#mClose').onclick=()=>m.remove();}
 function homeMood(){const h=new Date().getHours();return S.jobs.length?'running':S.unsent.length||missing().length?'think':h<10?'greeting':h>=17?'sleepy':'normal';}
 function homeMsg(){if(homeHK)return homeHK;const h=new Date().getHours(),wd0=new Date().getDay();
-  homeHK=S.jobs.length?`作業中が ${S.jobs.length}件 あるよ`:S.unsent.length?'まだ送ってない記録があるよ':pick(h<10?HK.morning:h<17?(wd0===6?HK.sat.concat(HK.day):HK.day):HK.evening);return homeHK;}
-function greet(){const h=new Date().getHours();return h<10?'おはようございます':h<17?'今日もよろしくお願いします':'おつかれさまでした';}
+  homeHK=S.jobs.length?`作業中が ${S.jobs.length}件 あるよ`:S.unsent.length?'まだ送ってない記録があるよ':(h>=9&&h<17&&Math.random()<0.35?pick(HK.nudge):pick(h<10?HK.morning:h<17?(wd0===6?HK.sat.concat(HK.day):HK.day):HK.evening));return homeHK;}
+function teamBtn(){const M=BOARD.month,ym=ymd(Date.now()).slice(0,7),n=M&&M.ym===ym?(M.work||0)+(M.maint||0)+(M.idea||0):0;const st=window.TBS||'B';
+  const base='flex:0 0 80px;height:64px;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;border:2px solid #bfe0cf;border-radius:14px;background:#f3faf5;text-decoration:none;text-align:center;padding:4px';
+  if(st==='A')return `<a href="#" data-go="team" style="${base};gap:2px"><span style="font-size:20px;line-height:1">🌱</span><b style="font-size:11px;line-height:1.2;color:#2b5a3f">今月の<br>積み重ね</b></a>`;
+  return `<a href="#" data-go="team" style="${base}"><span style="font-size:10px;color:#2b5a3f;font-weight:700;line-height:1.2;white-space:nowrap">🌱 今月</span><b style="font-size:22px;line-height:1.1;color:#2e8b57">${n}<small style="font-size:11px;margin-left:1px">件</small></b><span style="font-size:10px;color:#6b675d;line-height:1;white-space:nowrap">みんなの記録 ›</span></a>`;}
+function hkClean(t){return String(t).replace(/^(おはようございます|おはよう|今日もよろしくお願いします|おつかれさまでした|おつかれさま)[！!。、\s]*/,'')||t;}
+function greet(){const h=new Date().getHours();return h<10?'おはようございます':h<17?'今日もよろしく':'おつかれさまでした';}
 /* 人を選ぶボタン（単数） */
 function whoChips(cur,attr){const st=cfg('staff');return st.length?`<div class="chips">${st.map(n=>`<div class="chip ${cur===n?'on':''}" ${attr}="${esc(n)}">${esc(n)}</div>`).join('')}</div>`
   :`<p class="note">名前が未登録です。<a href="#" data-go="settings">設定</a>で登録してください。</p>`;}
@@ -455,7 +461,7 @@ const V={}, B={};
 /* ----- ホーム ----- */
 const ROLES={'':'すべて使う','att':'勤怠専用（入口に置く端末）','work':'作業用（出退勤を出さない）'};
 const isLead=()=>role()==='lead'||(ADMIN&&typeof admOk==='function'&&admOk());
-const APP_VER='12/4 08:48',APP_BUILD=202612040848;   // 画面の一番下に表示（どの版で開いているか確認用）
+const APP_VER='12/4 12:00',APP_BUILD=202612041200;   // 画面の一番下に表示（どの版で開いているか確認用）
 const role=()=>S.role!==undefined&&S.role!==null?S.role:(REAL_ADMIN?'':'work');   // スタッフの端末は、決めていなければ「作業用」
 function roleFoot(){return `<button class="btn block" id="hardUp" style="margin-top:10px">🔄 アプリを最新にする</button><p class="note" style="margin:4px 0 0;text-align:center;font-size:11px">アプリの版：${APP_VER}</p><p class="note" style="margin-top:6px;text-align:center"><a href="#" id="roleBtn" style="color:inherit">この端末の役割：${esc(ROLES[role()]||ROLES[''])} ▸</a></p>`;}
 function roleSheet(){const m=sheet(`<h2 style="margin-top:0">この端末の役割</h2><p class="note">端末ごとに決めます。まちがって押すのを防ぐための設定です。</p>
@@ -481,9 +487,9 @@ function homeAtt(){const today=ymd(Date.now());const dd=new Date();const inN=Obj
 function homeMain(){const today=ymd(Date.now());const dd=new Date();const inN=Object.values(S.att).filter(x=>x[today]&&x[today].in&&!x[today].out).length;
  const attState=inN?`出勤中 ${inN}人`:'出勤・退勤・中抜け';
  return `<div class="wrap" style="padding-top:18px">
- <div class="hello">${hakosuke(72,homeMood())}<div class="msg"><span>${dd.getMonth()+1}月${dd.getDate()}日（${WD[dd.getDay()]}）</span><b>${greet()}</b>
-  <div style="display:flex;gap:8px;align-items:stretch;margin-top:6px"><div class="bubble" style="flex:1;margin:0;font-size:14px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(homeMsg())}</div>
-  <a href="#" data-go="team" title="今月のみんなの積み重ね" style="flex:0 0 74px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 4px;border:2px solid #bfe0cf;border-radius:14px;background:#f3faf5;text-decoration:none;color:#2b2b2b;text-align:center"><span style="font-size:20px;line-height:1">🌱</span><b style="font-size:11px;font-weight:800;line-height:1.2;color:#2b5a3f">今月の<br>積み重ね</b></a></div></div></div>
+ <div class="hello">${hakosuke(72,homeMood())}<div class="msg" style="flex:1;min-width:0"><div style="font-size:13px;color:#6b675d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${dd.getMonth()+1}月${dd.getDate()}日（${WD[dd.getDay()]}）<span style="display:inline;color:#3a3a3a;font-weight:700;font-size:13px;margin-left:6px">${greet()}</span></div>
+  <div style="display:flex;gap:8px;align-items:flex-start;margin-top:6px"><div class="bubble" style="flex:1;margin:0;font-size:15px;line-height:1.45;min-height:64px;box-sizing:border-box;display:flex;align-items:center">${esc(hkClean(homeMsg()))}</div>
+  ${teamBtn()}</div></div></div>
  ${BOARD.posts.length?`<div class="card news" data-go="board" style="cursor:pointer;padding:12px 14px"><div class="note">📌 お知らせ ${md(BOARD.posts[0].d)}${S.seenPost!==BOARD.posts[0].d+BOARD.posts[0].title?'<span class="new">NEW</span>':''}</div><b style="font-size:17px">${esc(BOARD.posts[0].title)}</b>${BOARD.posts[0].body?`<div class="note" style="margin-top:2px">${esc(String(BOARD.posts[0].body).slice(0,40))}${String(BOARD.posts[0].body).length>40?'…':''}</div>`:''}</div>`:''}
  ${S.unsent.length?`<div class="alert">未送信の記録が <b>${S.unsent.length}件</b> あります。<a href="#" data-go="unsent">送る</a></div>`:''}
  ${missing().length?`<div class="alert">送ったはずの記録が <b>${missing().length}件</b> 届いていません。<a href="#" data-go="unsent">確認する</a></div>`:''}
@@ -1360,7 +1366,7 @@ V.pack=()=>{const t=ui.tab||'mihon';const f=ui.f||(ui.f={w:'',d:'',h:'',g:'',qty
     <p class="note">${ADMIN?'登録すると全員の端末の「IS梱包仕様履歴」に出ます。':'報告した仕様は、管理者が確認してIS梱包仕様履歴に登録します。'}</p>`
     :`<p class="note">${PF&&PF.p&&PF.p.capped&&!PF.p.total?`<b style="color:var(--stop)">梱包できません：1個 ${esc(f.g)}g では、重さの上限 ${PF.o.maxKg}kg（カートン ${ct.g}g 込み）に1個も入りません。</b>`:b.w&&b.d&&b.h?'このカートンには入りません。置き方かカートンを変えてください。':'箱の外寸を入れてください。'}</p>`}</div>
    ${cfg('packSpecs')&&cfg('packSpecs').length?`<div class="card"><h2>IS梱包仕様履歴</h2>${cfg('packSpecs').slice().reverse().map((x,i)=>`<div class="li"><div class="t">${x.client?`<span class="note">${esc(x.client)}</span><br>`:''}${esc(x.name)}<div class="note">${esc(x.w)}×${esc(x.d)}×${esc(x.h)}mm・${esc(x.ct)}・${esc(x.n)}個入り${x.g?'・1個'+esc(x.g)+'g':''}</div></div><button class="btn sm" data-sload="${cfg('packSpecs').length-1-i}">呼び出す</button>${ADMIN?`<button class="btn sm" data-sren="${cfg('packSpecs').length-1-i}">✎</button><button class="x" data-sdel="${cfg('packSpecs').length-1-i}">×</button>`:''}</div>`).join('')}</div>`:''}
-   ${S.packs.length?`<div class="card"><h2>この端末に保存した梱包</h2>${S.packs.slice().reverse().map((x,i)=>`<div class="li"><div class="t">${esc(x.name)}<div class="note">${x.w}×${x.d}×${x.h}mm・${esc(x.ct)}・${x.n}個入り</div></div><button class="btn sm" data-load="${S.packs.length-1-i}">呼び出す</button></div>`).join('')}</div>`:''}`;
+   ${S.packs.length?`<div class="card"><h2>この端末に保存した梱包</h2>${S.packs.slice().reverse().map((x,i)=>`<div class="li"><div class="t">${x.client?`<span class="note">${esc(x.client)}</span><br>`:''}${esc(x.name)}<div class="note">${x.w}×${x.d}×${x.h}mm・${esc(x.ct)}・${x.n}個入り</div></div><button class="btn sm" data-load="${S.packs.length-1-i}">呼び出す</button></div>`).join('')}</div>`:''}`;
   if(t==='mihon') body=mihonHtml();
   if(t==='weight') body=`<div class="card"><p class="note" style="margin-top:0">毎回でなくてOK。問い合わせなどで測ったときに残します。</p>
    <label class="f">案件</label><div class="pchips">${near.map(c=>`<div class="pchip ${f.wk===c.key?'on':''}" data-wk="${esc(c.key)}">${esc((c.item||'').slice(0,14))}</div>`).join('')}<div class="pchip ${f.wk==='__free'?'on':''}" data-wk="__free">その他</div></div>
@@ -1381,7 +1387,7 @@ B.pack=()=>{const f=ui.f;bindMihon();
   $$('[data-meth]').forEach(el=>el.onclick=()=>{const v=el.dataset.meth;f.meth=f.meth.includes(v)?f.meth.filter(x=>x!==v):f.meth.concat(v);render();});
   $$('[data-pk]').forEach(el=>el.onclick=()=>{f.key=el.dataset.pk;const c=caseBy(f.key);if(c&&c.qty)f.qty=c.qty;
     const w=S.weights.slice().reverse().find(x=>x.key===f.key&&x.st!=='カートン満箱');if(w){f.g=w.g;toast(`重さ ${w.g}g（${w.st||'状態不明'}）を入れました`);}render();});
-  $$('[data-load]').forEach(el=>el.onclick=()=>{const x=S.packs[+el.dataset.load];Object.assign(f,{w:x.w,d:x.d,h:x.h,g:x.g,ct:x.ct,mode:x.mode,meth:x.meth});render();toast('呼び出しました');});
+  $$('[data-load]').forEach(el=>el.onclick=()=>{const x=S.packs[+el.dataset.load];Object.assign(f,{w:x.w,d:x.d,h:x.h,g:x.g,ct:x.ct,mode:x.mode,meth:x.meth,want:x.want,man:x.man,qty:x.qty||f.qty,nm:x.name||'',cl:x.client||''});f.key=x.key||'';render();toast('呼び出しました');});
   $$('[data-sload]').forEach(el=>el.onclick=()=>{const x=cfg('packSpecs')[+el.dataset.sload];Object.assign(f,{w:x.w,d:x.d,h:x.h,g:x.g,ct:x.ct,mode:x.mode,meth:x.meth||[],want:x.want||''});render();toast('呼び出しました');});
   $$('[data-sren]').forEach(el=>el.onclick=()=>{const a=cfg('packSpecs').map(x=>Object.assign({},x));const i=+el.dataset.sren;askName(null,(n,cl)=>{a[i].name=n;a[i].client=cl;S.packSpecs=a;save();publishConf(null);},a[i]);});
   $$('[data-sdel]').forEach(el=>el.onclick=()=>{const a=cfg('packSpecs').slice();confirmSheet(`「${a[+el.dataset.sdel].name}」をIS梱包仕様履歴から外しますか？`,'外す',()=>{a.splice(+el.dataset.sdel,1);S.packSpecs=a;save();publishConf(null);});});
@@ -1394,8 +1400,8 @@ B.pack=()=>{const f=ui.f;bindMihon();
     const rec=queue({QQKIND:'梱包',QQDATE:spec.at,QQCASE:c?c.key:`${spec.client?spec.client+'｜':''}${spec.name}`,QQPART:`${spec.w}×${spec.d}×${spec.h}｜${spec.ct}｜${p.name}｜${spec.mode}｜${spec.want||''}｜${f.man?[f.man.nx,f.man.ny,f.man.rx,f.man.ry,f.man.L,f.man.swap?1:0].join(','):''}`,QQNUM:spec.n,QQGOOD:spec.g,QQMEMO:(spec.meth||[]).concat(f.memo?[f.memo.replace(/\n/g,' ')]:[]).join('・')});
     S.packLog=(S.packLog||[]).concat({id:rec.QQRID,d:spec.at+' '+hm(Date.now()),src:'設計',case:(c?c.client+'｜'+c.item:(spec.client?spec.client+'｜':'')+spec.name),caseKey:c?c.key:'',ct:spec.ct,n:String(spec.n),size:`${spec.w}×${spec.d}×${spec.h}`,mode:spec.mode,want:spec.want||'',g:spec.g||'',man:f.man?Object.assign({},f.man):null,memo:(spec.meth||[]).concat(f.memo?[f.memo]:[]).join('・')});
     const wasEdit=!!f.editing;delete f.editing;save();sendSheet(rec,wasEdit?'指示書を新しい版に更新しました':'入れ方の見本を残しました（指示書つき）');});};
-  const sv=$('#pkSave');if(sv)sv.onclick=()=>{const c=caseBy(f.key);const p=packFor({w:+f.w,d:+f.d,h:+f.h},cartons().find(x=>x.id===f.ct),f.mode,f.meth,+f.g||0,f.want,f.man).p;if(!p||!p.total){toast('梱包できない条件です');return;}if(!c&&!sv.dataset.nm){askName(null,(n)=>{sv.dataset.nm=n;sv.click();});return;}const nm0=sv.dataset.nm;delete sv.dataset.nm;
-    S.packs.push({name:c?c.item:(nm0||`${f.w}×${f.d}×${f.h}の箱`),w:f.w,d:f.d,h:f.h,g:f.g,ct:f.ct,mode:f.mode,meth:f.meth,n:p.total});save();render();toast('保存しました');};
+  const sv=$('#pkSave');if(sv)sv.onclick=()=>{const c=caseBy(f.key);const p=packFor({w:+f.w,d:+f.d,h:+f.h},cartons().find(x=>x.id===f.ct),f.mode,f.meth,+f.g||0,f.want,f.man).p;if(!p||!p.total){toast('梱包できない条件です');return;}if(!c&&!sv.dataset.nm){askName(null,(n,cl)=>{sv.dataset.nm=n;sv.dataset.cl=cl||'';sv.click();});return;}const nm0=sv.dataset.nm,cl0=sv.dataset.cl||'';delete sv.dataset.nm;delete sv.dataset.cl;
+    S.packs.push({name:c?c.item:(nm0||`${f.w}×${f.d}×${f.h}の箱`),client:c?c.client:(cl0||f.cl||''),key:c?c.key:'',w:f.w,d:f.d,h:f.h,g:f.g,ct:f.ct,mode:f.mode,meth:f.meth,want:f.want,man:f.man,qty:f.qty,n:p.total});f.nm=c?'':(nm0||'');f.cl=c?'':(cl0||'');save();render();toast('この端末に保存しました');setTimeout(()=>{const r=$('#pkRep');if(r)r.click();},60);};
   const a4=$('#pkA4');if(a4)a4.onclick=()=>{const c=caseBy(f.key);packDoc({w:+f.w,d:+f.d,h:+f.h,g:+f.g||0,ct:f.ct,mode:f.mode,meth:f.meth||[],want:f.want,man:f.man,client:c?c.client:(f.cl||''),item:c?c.item:(f.nm||''),qty:+f.qty||0,caseKey:c?c.key:'',memo:f.memo||''});};
   $$('[data-wk]').forEach(el=>el.onclick=()=>{f.wk=el.dataset.wk;render();});
   $$('[data-ws]').forEach(el=>el.onclick=()=>{f.ws=el.dataset.ws;render();});
