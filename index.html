@@ -461,7 +461,7 @@ const V={}, B={};
 /* ----- ホーム ----- */
 const ROLES={'':'すべて使う','att':'勤怠専用（入口に置く端末）','work':'作業用（出退勤を出さない）'};
 const isLead=()=>role()==='lead'||(ADMIN&&typeof admOk==='function'&&admOk());
-const APP_VER='12/4 12:00',APP_BUILD=202612041200;   // 画面の一番下に表示（どの版で開いているか確認用）
+const APP_VER='12/10 17:40',APP_BUILD=202612101740;   // 画面の一番下に表示（どの版で開いているか確認用）
 const role=()=>S.role!==undefined&&S.role!==null?S.role:(REAL_ADMIN?'':'work');   // スタッフの端末は、決めていなければ「作業用」
 function roleFoot(){return `<button class="btn block" id="hardUp" style="margin-top:10px">🔄 アプリを最新にする</button><p class="note" style="margin:4px 0 0;text-align:center;font-size:11px">アプリの版：${APP_VER}</p><p class="note" style="margin-top:6px;text-align:center"><a href="#" id="roleBtn" style="color:inherit">この端末の役割：${esc(ROLES[role()]||ROLES[''])} ▸</a></p>`;}
 function roleSheet(){const m=sheet(`<h2 style="margin-top:0">この端末の役割</h2><p class="note">端末ごとに決めます。まちがって押すのを防ぐための設定です。</p>
@@ -1098,7 +1098,7 @@ function packList(){const L=[].concat((BOARD.packs||[]).map(x=>Object.assign({},
   return L.sort((a,b)=>(b.d||'').localeCompare(a.d||'')||((b.mine?1:0)-(a.mine?1:0)));}
 function mihonHtml(){const q=(ui.mq||'').trim();const seen={};const L=packList().filter(x=>{if(!x.size)return true;const k=(x.case||x.caseKey||'').replace(/｜[①-⑳0-9]+$/,'').replace(/\s/g,'');if(seen[k]){seen[k].old=(seen[k].old||0)+1;seen[k].first=x.d;return false;}seen[k]=x;return true;}).filter(x=>!q||[x.case,x.memo,x.ct,x.title].join(' ').toLowerCase().includes(q.toLowerCase()));
   const src={'見本':'見本','写真':'📷写真','設計':'設計の報告','仕様':'梱包仕様'};
-  ui.mL=L;return `<div class="card"><button class="btn fill big block" id="mhDoc">📐 図つきの指示書で見本を残す</button><button class="btn block" id="mhNew" style="margin-top:6px">✏️ メモだけで残す</button><p class="note" style="margin:6px 0 0">梱包が終わったら、箱の外寸・カートン・入数・置き方を入れて残すと、次に同じ品物のとき<b>図つきの指示書</b>がそのまま開いて印刷できます。</p></div>
+  ui.mL=L;return `<div class="card"><button class="btn fill big block" id="mhDoc" style="display:block;line-height:1.4">＋ 新しい品物の入れ方を登録する<div style="font-size:12px;font-weight:400;opacity:.9">寸法・カートン・置き方 → 図つき指示書に。<b>みんなの見本に共有</b>されます</div></button><button class="btn block" id="mhNew" style="margin-top:8px;display:block;line-height:1.4">✏️ 文字だけのメモを残す<div style="font-size:11px;font-weight:400;color:#666">図はいらないとき（気づき・注意点だけ）</div></button><p class="note" style="margin:8px 0 0">💡 はじめての品物でも、品名は次の画面の ① で手入力できます。</p></div>
   <div class="card"><input id="mhQ" placeholder="🔍 品名・得意先・カートンでさがす" value="${esc(q)}" style="margin-bottom:8px">
   ${L.length?L.slice(0,60).map((x,i)=>`<div class="li" style="display:block;${x.size?'cursor:pointer':''}" ${x.size?`data-mdoc="${i}"`:''}><div><b>${esc(x.case||'（品名なし）')}</b>${x.size?' <span class="chip on" style="display:inline-block;padding:2px 8px;font-size:12px">📄 指示書</span>':''}${x.old?` <span class="note">（第${x.old+1}版）</span>`:''}</div>
    <div class="note">${x.d?md(x.d)+'・':''}${src[x.src]||esc(x.src)}${x.ct?'・<b style="color:var(--ink)">'+esc(x.ct)+'</b>':''}${x.n?'・'+esc(x.n)+'個入':''}${x.size?'・箱'+esc(x.size):''}${x.who?'・'+esc(x.who):''}${x.mine?'・<span style="color:var(--warn)">送信済み（反映待ち）</span>':''}</div>
@@ -1108,7 +1108,7 @@ function specOf(x){const [w,d,h]=String(x.size||'').split('×').map(v=>+v);const
   const mm=typeof x.man==='string'&&x.man?x.man.split(',').map(Number):null;const man=x.man&&typeof x.man==='object'?x.man:mm&&mm.length>=5?{nx:mm[0],ny:mm[1],rx:mm[2],ry:mm[3],L:mm[4],swap:!!mm[5]}:null;
   return {w,d,h,g:+x.g||0,ct:x.ct,mode,man,meth:String(x.memo||'').split('・').filter(m=>PKIC[m]),memo:String(x.memo||'').split('・').filter(m=>!PKIC[m]).join('・'),want:+x.want||+x.n||0,client:cs?cs.client:(parts.length>1?parts[0]:''),item:cs?cs.item:(parts.length>1?parts.slice(1).join('｜'):parts[0]),caseKey:x.caseKey||'',src:x.src==='仕様'?'梱包仕様':'見本',at:x.d,who:x.who,ver:(x.old||0)+1,first:x.first||''};}
 function bindMihon(){document.querySelectorAll('[data-mdoc]').forEach(el=>el.onclick=()=>{const x=(ui.mL||[])[+el.dataset.mdoc];if(x)packDoc(specOf(x));});
-  const dd=$('#mhDoc');if(dd)dd.onclick=()=>{ui.tab='design';render();scrollTo(0,0);toast('品物・箱の外寸・カートン・入数を入れて、下の「📌 見本として残す」を押してね');};const qi=$('#mhQ');if(qi){qi.oninput=()=>{ui.mq=qi.value;const pos=qi.selectionStart;render();const n=$('#mhQ');if(n){n.focus();n.setSelectionRange(pos,pos);}};}
+  const dd=$('#mhDoc');if(dd)dd.onclick=()=>{ui.tab='design';render();scrollTo(0,0);toast('①〜④を入れて、最後に「💾 保存してみんなの見本に共有」を押してね');};const qi=$('#mhQ');if(qi){qi.oninput=()=>{ui.mq=qi.value;const pos=qi.selectionStart;render();const n=$('#mhQ');if(n){n.focus();n.setSelectionRange(pos,pos);}};}
   const nb=$('#mhNew');if(!nb)return;nb.onclick=()=>{const near=nearCases();let key='',ct='',who='';
    const m=sheet(`<h2 style="margin:0 0 6px">入れ方見本を残す</h2>
     <label class="f">品物</label><div class="pchips">${near.map(c=>`<div class="pchip" data-mk="${esc(c.key)}">${esc((c.item||'').slice(0,16))}</div>`).join('')}<div class="pchip" data-mk="__free">一覧にない</div></div>
@@ -1178,7 +1178,7 @@ function packHow(p,ce){if(!p||!p.total)return '';const gx=Math.round(p.X-(p.nx*p
 function niceCounts(max,qty){if(!max||!qty)return [];const out=[];for(let n=Math.min(max,qty);n>=1&&out.length<3;n--){if(qty%n===0&&qty/n<=60)out.push(n);}return out;}
 function packCalc(b,ct,mode){
   const long=Math.max(b.w,b.d),short=Math.min(b.w,b.d);
-  let ors=mode==='flat'?[[b.w,b.d,b.h,'平置き']]:mode==='side'?[[long,b.h,short,'長辺側面を底']]:
+  let ors=mode==='flat'?[[b.w,b.d,b.h,'平置き']]:mode==='side'?[[long,b.h,short,'長辺側面を底']]:mode==='end'?[[short,b.h,long,'短辺側面を底']]:
     [[long,b.h,short,'長辺側面を底'],[long,short,b.h,'平置き'],[short,b.h,long,'短辺側面を底']];
   let best=null;
   ors.forEach(([a,bb,c,name])=>{[[ct.L,ct.W,false],[ct.W,ct.L,true]].forEach(([X,Y,rot])=>{
@@ -1332,11 +1332,12 @@ V.pack=()=>{const t=ui.tab||'mihon';const f=ui.f||(ui.f={w:'',d:'',h:'',g:'',qty
   const near=nearCases();
   let body='';
   if(t==='design') body=`<div class="card">
-   <label class="f" style="margin-top:0">案件（任意・次の作業日の予定から。数量が入ります）</label><div class="pchips">${near.map(c=>`<div class="pchip ${f.key===c.key?'on':''}" data-pk="${esc(c.key)}">${esc((c.item||'').slice(0,14))}</div>`).join('')||'<span class="note">近日の予定はありません</span>'}</div>
-   <label class="f">箱の外寸（mm）</label><div class="chips">${['w','d','h'].map((k,i)=>`<div><span class="lbl">${['幅','奥行','高さ'][i]}</span><input type="number" inputmode="numeric" data-in="${k}" value="${esc(f[k])}"></div>`).join('')}</div>
+   <label class="f" style="margin-top:0"><b>① 何の箱？</b>（予定の品物を押す・一覧にないときは「一覧にない」）</label><div class="pchips">${near.map(c=>`<div class="pchip ${f.key===c.key?'on':''}" data-pk="${esc(c.key)}">${esc((c.item||'').slice(0,14))}</div>`).join('')}<div class="pchip ${f.key==='__free'?'on':''}" data-pk="__free">✏️ 一覧にない（品名を入力）</div></div>
+   ${f.key==='__free'?`<input id="pkNm" data-nin="nm" value="${esc(f.nm||'')}" placeholder="品名（例：かつお節インロー 小）" style="margin-top:8px;border:2px solid var(--main)"><input id="pkCl" data-nin="cl" value="${esc(f.cl||'')}" placeholder="得意先（任意）" style="margin-top:6px">`:''}
+   <label class="f"><b>② 箱の外寸（mm）</b></label><div class="chips">${['w','d','h'].map((k,i)=>`<div><span class="lbl">${['幅','奥行','高さ'][i]}</span><input type="number" inputmode="numeric" data-in="${k}" value="${esc(f[k])}"></div>`).join('')}</div>
    <div class="chips c2" style="margin-top:8px"><div><span class="lbl">1個の重さ（g）</span><input type="number" inputmode="numeric" data-in="g" value="${esc(f.g)}"></div><div><span class="lbl">数量（個）</span><input type="number" inputmode="numeric" data-in="qty" value="${esc(f.qty)}"></div></div>
-   <label class="f">置き方</label><div class="chips">${[['side','長辺側面を底'],['all','いちばん多く'],['flat','平置き']].map(([k,l])=>`<div class="chip ${f.mode===k?'on':''}" data-mode="${k}">${l}</div>`).join('')}</div>
-   <label class="f">カートン</label><div class="chips c4">${cartons().map(c=>`<div class="chip ${f.ct===c.id?'on':''}" data-ct="${c.id}">${c.id.replace('IS-','')}<small>${c.size}</small></div>`).join('')}</div>
+   <label class="f"><b>③ 置き方</b></label><div class="chips">${[['side','長辺側面を底'],['end','短辺側面を底'],['flat','平置き'],['all','いちばん多く']].map(([k,l])=>`<div class="chip ${f.mode===k?'on':''}" data-mode="${k}">${l}</div>`).join('')}</div>
+   <label class="f"><b>④ カートン</b></label><div class="chips c4">${cartons().map(c=>`<div class="chip ${f.ct===c.id?'on':''}" data-ct="${c.id}">${c.id.replace('IS-','')}<small>${c.size}</small></div>`).join('')}</div>
    <p class="note">${ct.id}：内寸 ${ct.L}×${ct.W}×${ct.H}mm・${ct.g}g（設定で変更できます）</p>
    <label class="f">梱包方法</label><div class="chips c4">${['敷紙','胴巻き','完全梱包','緩衝材'].map(x=>`<div class="chip ${f.meth.includes(x)?'on':''}" data-meth="${x}">${x}</div>`).join('')}</div></div>
    <div class="card"><h2>結果</h2>${p?`${(()=>{const mx=p.capped&&!p.custom?p.total:(p.max||p.total);const nc=niceCounts(mx,qty).filter(n=>n!==mx);
@@ -1360,9 +1361,9 @@ V.pack=()=>{const t=ui.tab||'mihon';const f=ui.f||(ui.f={w:'',d:'',h:'',g:'',qty
     ${p.adj?`<p class="note">${f.meth.includes('緩衝材')?`緩衝材のすき間 ${PF.o.gap}mm`:''}${f.meth.includes('緩衝材')&&f.meth.includes('敷紙')?'・':''}${f.meth.includes('敷紙')?`敷紙 ${PF.o.sheet}mm（上下）`:''}を引いた内寸 ${PF.ce.L}×${PF.ce.W}×${PF.ce.H}mm で計算</p>`:''}
     <p class="note">濃い青＝90°回して入れる分、茶色＝すき間（緩衝材候補）。現物で確認してください。</p>
     <label class="f">入れ方メモ（指示書にのります・任意）</label><textarea data-in="memo" rows="2" placeholder="例：17個×4列＋すき間に2個、上に緩衝材">${esc(f.memo||'')}</textarea>
-    ${f.editing?`<p class="note" style="color:var(--warn);font-weight:700">✏️「${esc(f.editing)}」の指示書を直しています。下の「📌 見本として残す」で新しい版になります。</p>`:''}
-    <div class="btns"><button class="btn fill" id="pkSave">この梱包を保存</button><button class="btn" id="pkA4">作業指示書</button></div>
-    <button class="btn block" id="pkRep" style="margin-top:8px">${ADMIN?'IS梱包仕様履歴に登録（みんなの見本にも出ます）':'📌 この入れ方を見本として残す（みんなが見られる）'}</button>
+    ${f.editing?`<p class="note" style="color:var(--warn);font-weight:700">✏️「${esc(f.editing)}」の指示書を直しています。下の「💾 保存してみんなの見本に共有」で新しい版になります。</p>`:''}
+    <label class="f"><b>⑤ 保存</b></label><button class="btn fill big block" id="pkSave">💾 保存してみんなの見本に共有</button><button class="btn block" id="pkA4" style="margin-top:6px">作業指示書（印刷）</button>
+    <button class="btn block" id="pkRep" style="display:none">${ADMIN?'IS梱包仕様履歴に登録（みんなの見本にも出ます）':'📌 この入れ方を見本として残す（みんなが見られる）'}</button>
     <p class="note">${ADMIN?'登録すると全員の端末の「IS梱包仕様履歴」に出ます。':'報告した仕様は、管理者が確認してIS梱包仕様履歴に登録します。'}</p>`
     :`<p class="note">${PF&&PF.p&&PF.p.capped&&!PF.p.total?`<b style="color:var(--stop)">梱包できません：1個 ${esc(f.g)}g では、重さの上限 ${PF.o.maxKg}kg（カートン ${ct.g}g 込み）に1個も入りません。</b>`:b.w&&b.d&&b.h?'このカートンには入りません。置き方かカートンを変えてください。':'箱の外寸を入れてください。'}</p>`}</div>
    ${cfg('packSpecs')&&cfg('packSpecs').length?`<div class="card"><h2>IS梱包仕様履歴</h2>${cfg('packSpecs').slice().reverse().map((x,i)=>`<div class="li"><div class="t">${x.client?`<span class="note">${esc(x.client)}</span><br>`:''}${esc(x.name)}<div class="note">${esc(x.w)}×${esc(x.d)}×${esc(x.h)}mm・${esc(x.ct)}・${esc(x.n)}個入り${x.g?'・1個'+esc(x.g)+'g':''}</div></div><button class="btn sm" data-sload="${cfg('packSpecs').length-1-i}">呼び出す</button>${ADMIN?`<button class="btn sm" data-sren="${cfg('packSpecs').length-1-i}">✎</button><button class="x" data-sdel="${cfg('packSpecs').length-1-i}">×</button>`:''}</div>`).join('')}</div>`:''}
@@ -1380,12 +1381,13 @@ V.pack=()=>{const t=ui.tab||'mihon';const f=ui.f||(ui.f={w:'',d:'',h:'',g:'',qty
 B.pack=()=>{const f=ui.f;bindMihon();
   $$('[data-tab]').forEach(el=>el.onclick=()=>{ui.tab=el.dataset.tab;render();});
   $$('[data-in]').forEach(el=>el.onchange=()=>{f[el.dataset.in]=el.value;if(['w','d','h'].includes(el.dataset.in))f.want='';render();});
+  $$('[data-nin]').forEach(el=>el.oninput=()=>{f[el.dataset.nin]=el.value;});
   $$('[data-want]').forEach(el=>el.onclick=()=>{f.want=el.dataset.want;render();});
   const wo=$('#wantOk');if(wo)wo.onclick=()=>{const v=Math.floor(+$('#wantIn').value||0);if(v<1){toast('1以上の数を入れてください');return;}f.want=String(v);render();};
   $$('[data-mode]').forEach(el=>el.onclick=()=>{f.mode=el.dataset.mode;render();});
   $$('[data-ct]').forEach(el=>el.onclick=()=>{f.ct=el.dataset.ct;render();});
   $$('[data-meth]').forEach(el=>el.onclick=()=>{const v=el.dataset.meth;f.meth=f.meth.includes(v)?f.meth.filter(x=>x!==v):f.meth.concat(v);render();});
-  $$('[data-pk]').forEach(el=>el.onclick=()=>{f.key=el.dataset.pk;const c=caseBy(f.key);if(c&&c.qty)f.qty=c.qty;
+  $$('[data-pk]').forEach(el=>el.onclick=()=>{f.key=f.key===el.dataset.pk?'':el.dataset.pk;const c=caseBy(f.key);if(c&&c.qty)f.qty=c.qty;
     const w=S.weights.slice().reverse().find(x=>x.key===f.key&&x.st!=='カートン満箱');if(w){f.g=w.g;toast(`重さ ${w.g}g（${w.st||'状態不明'}）を入れました`);}render();});
   $$('[data-load]').forEach(el=>el.onclick=()=>{const x=S.packs[+el.dataset.load];Object.assign(f,{w:x.w,d:x.d,h:x.h,g:x.g,ct:x.ct,mode:x.mode,meth:x.meth,want:x.want,man:x.man,qty:x.qty||f.qty,nm:x.name||'',cl:x.client||''});f.key=x.key||'';render();toast('呼び出しました');});
   $$('[data-sload]').forEach(el=>el.onclick=()=>{const x=cfg('packSpecs')[+el.dataset.sload];Object.assign(f,{w:x.w,d:x.d,h:x.h,g:x.g,ct:x.ct,mode:x.mode,meth:x.meth||[],want:x.want||''});render();toast('呼び出しました');});
@@ -1400,7 +1402,7 @@ B.pack=()=>{const f=ui.f;bindMihon();
     const rec=queue({QQKIND:'梱包',QQDATE:spec.at,QQCASE:c?c.key:`${spec.client?spec.client+'｜':''}${spec.name}`,QQPART:`${spec.w}×${spec.d}×${spec.h}｜${spec.ct}｜${p.name}｜${spec.mode}｜${spec.want||''}｜${f.man?[f.man.nx,f.man.ny,f.man.rx,f.man.ry,f.man.L,f.man.swap?1:0].join(','):''}`,QQNUM:spec.n,QQGOOD:spec.g,QQMEMO:(spec.meth||[]).concat(f.memo?[f.memo.replace(/\n/g,' ')]:[]).join('・')});
     S.packLog=(S.packLog||[]).concat({id:rec.QQRID,d:spec.at+' '+hm(Date.now()),src:'設計',case:(c?c.client+'｜'+c.item:(spec.client?spec.client+'｜':'')+spec.name),caseKey:c?c.key:'',ct:spec.ct,n:String(spec.n),size:`${spec.w}×${spec.d}×${spec.h}`,mode:spec.mode,want:spec.want||'',g:spec.g||'',man:f.man?Object.assign({},f.man):null,memo:(spec.meth||[]).concat(f.memo?[f.memo]:[]).join('・')});
     const wasEdit=!!f.editing;delete f.editing;save();sendSheet(rec,wasEdit?'指示書を新しい版に更新しました':'入れ方の見本を残しました（指示書つき）');});};
-  const sv=$('#pkSave');if(sv)sv.onclick=()=>{const c=caseBy(f.key);const p=packFor({w:+f.w,d:+f.d,h:+f.h},cartons().find(x=>x.id===f.ct),f.mode,f.meth,+f.g||0,f.want,f.man).p;if(!p||!p.total){toast('梱包できない条件です');return;}if(!c&&!sv.dataset.nm){askName(null,(n,cl)=>{sv.dataset.nm=n;sv.dataset.cl=cl||'';sv.click();});return;}const nm0=sv.dataset.nm,cl0=sv.dataset.cl||'';delete sv.dataset.nm;delete sv.dataset.cl;
+  const sv=$('#pkSave');if(sv)sv.onclick=()=>{const c=caseBy(f.key);const p=packFor({w:+f.w,d:+f.d,h:+f.h},cartons().find(x=>x.id===f.ct),f.mode,f.meth,+f.g||0,f.want,f.man).p;if(!p||!p.total){toast('梱包できない条件です');return;}if(!c&&!sv.dataset.nm){const ni=$('#pkNm'),ci=$('#pkCl');if(ni){f.nm=ni.value.trim();f.cl=ci?ci.value.trim():'';}if(f.key==='__free'&&!f.nm){toast('①に品名を入れてください');if(ni)ni.focus();return;}if(f.nm){sv.dataset.nm=f.nm;sv.dataset.cl=f.cl||'';}}if(!c&&!sv.dataset.nm){askName(null,(n,cl)=>{sv.dataset.nm=n;sv.dataset.cl=cl||'';sv.click();});return;}const nm0=sv.dataset.nm,cl0=sv.dataset.cl||'';delete sv.dataset.nm;delete sv.dataset.cl;
     S.packs.push({name:c?c.item:(nm0||`${f.w}×${f.d}×${f.h}の箱`),client:c?c.client:(cl0||f.cl||''),key:c?c.key:'',w:f.w,d:f.d,h:f.h,g:f.g,ct:f.ct,mode:f.mode,meth:f.meth,want:f.want,man:f.man,qty:f.qty,n:p.total});f.nm=c?'':(nm0||'');f.cl=c?'':(cl0||'');save();render();toast('この端末に保存しました');setTimeout(()=>{const r=$('#pkRep');if(r)r.click();},60);};
   const a4=$('#pkA4');if(a4)a4.onclick=()=>{const c=caseBy(f.key);packDoc({w:+f.w,d:+f.d,h:+f.h,g:+f.g||0,ct:f.ct,mode:f.mode,meth:f.meth||[],want:f.want,man:f.man,client:c?c.client:(f.cl||''),item:c?c.item:(f.nm||''),qty:+f.qty||0,caseKey:c?c.key:'',memo:f.memo||''});};
   $$('[data-wk]').forEach(el=>el.onclick=()=>{f.wk=el.dataset.wk;render();});
