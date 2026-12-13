@@ -148,6 +148,8 @@ S=Object.assign({name:'',staff:null,machines:null,forms:null,workStart:null,brea
   jobs:[],unsent:[],att:{},maint:[],weights:[],photos:[],packs:[]},S||{});
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{});}catch(e){}
 if(!S.born){S.born=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+/* QRの ?r=work から初めて開いた端末は「作業用（出退勤を出さない）」にする（役割を一度も選んでいない端末だけ） */
+try{if(new URLSearchParams(location.search).get('r')==='work'){if(S.role===undefined){S.role='work';localStorage.setItem(KEY,JSON.stringify(S));}history.replaceState(null,'',location.pathname);}}catch(e){}
 const SHARED_KEYS=['paperLocs','staff','machines','preProcs','preParts','preMats','hariParts','hariMethods','profiles','cartons','forms','photo','places','defectUrl','packSpecs','packOpt','kaizenDone','kaizenGoal','aliases','memoWriters','leadCode'];
 let CONF={},confState='loading',ADMIN=null,ART=null,REAL_ADMIN=false;
 const has=v=>v!==null&&v!==undefined;
@@ -461,7 +463,7 @@ const V={}, B={};
 /* ----- ホーム ----- */
 const ROLES={'':'すべて使う','att':'勤怠専用（入口に置く端末）','work':'作業用（出退勤を出さない）'};
 const isLead=()=>role()==='lead'||(ADMIN&&typeof admOk==='function'&&admOk());
-const APP_VER='12/10 17:40',APP_BUILD=202612101740;   // 画面の一番下に表示（どの版で開いているか確認用）
+const APP_VER='12/14 08:00',APP_BUILD=202612140800;   // 画面の一番下に表示（どの版で開いているか確認用）
 const role=()=>S.role!==undefined&&S.role!==null?S.role:(REAL_ADMIN?'':'work');   // スタッフの端末は、決めていなければ「作業用」
 function roleFoot(){return `<button class="btn block" id="hardUp" style="margin-top:10px">🔄 アプリを最新にする</button><p class="note" style="margin:4px 0 0;text-align:center;font-size:11px">アプリの版：${APP_VER}</p><p class="note" style="margin-top:6px;text-align:center"><a href="#" id="roleBtn" style="color:inherit">この端末の役割：${esc(ROLES[role()]||ROLES[''])} ▸</a></p>`;}
 function roleSheet(){const m=sheet(`<h2 style="margin-top:0">この端末の役割</h2><p class="note">端末ごとに決めます。まちがって押すのを防ぐための設定です。</p>
