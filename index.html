@@ -463,7 +463,7 @@ const V={}, B={};
 /* ----- ホーム ----- */
 const ROLES={'':'すべて使う','att':'勤怠専用（入口に置く端末）','work':'作業用（出退勤を出さない）'};
 const isLead=()=>role()==='lead'||(ADMIN&&typeof admOk==='function'&&admOk());
-const APP_VER='12/14 08:00',APP_BUILD=202612140800;   // 画面の一番下に表示（どの版で開いているか確認用）
+const APP_VER='12/14 19:15',APP_BUILD=202612141915;   // 画面の一番下に表示（どの版で開いているか確認用）
 const role=()=>S.role!==undefined&&S.role!==null?S.role:(REAL_ADMIN?'':'work');   // スタッフの端末は、決めていなければ「作業用」
 function roleFoot(){return `<button class="btn block" id="hardUp" style="margin-top:10px">🔄 アプリを最新にする</button><p class="note" style="margin:4px 0 0;text-align:center;font-size:11px">アプリの版：${APP_VER}</p><p class="note" style="margin-top:6px;text-align:center"><a href="#" id="roleBtn" style="color:inherit">この端末の役割：${esc(ROLES[role()]||ROLES[''])} ▸</a></p>`;}
 function roleSheet(){const m=sheet(`<h2 style="margin-top:0">この端末の役割</h2><p class="note">端末ごとに決めます。まちがって押すのを防ぐための設定です。</p>
@@ -758,7 +758,7 @@ function todayQty(j){const c=caseBy(j.caseKey);const q=hnum(String(j.qty||'').re
   if(!parts.length)return null;let tq=0,th=0;
   const t0=DATA.updated?new Date(DATA.updated.replace(' ','T')+':00').getTime():0;
   const local=(S.doneLog||[]).filter(x=>x.key===j.caseKey&&x.d===d&&x.t>t0&&x.id!==j.id);   // まだ集計に入っていない、この端末の今日の完了分
-  for(const p of parts){const s=p.sched||{};const ht=j.todayH>0?j.todayH/parts.length:hnum(s[d]);const hr=Object.keys(s).filter(x=>x>=d).reduce((a,x)=>a+hnum(s[x]),0);
+  for(const p of parts){const s=p.sched||{};const ht=j.todayH>0?j.todayH/parts.length:(hnum(s[d])||+((p.done_h||{})[d]||0));const dh=p.done_h||{};const hr=Object.keys(s).filter(x=>x>=d).reduce((a,x)=>a+(hnum(s[x])||(x===d?+(dh[x]||0):0)),0);
     const nums=Object.keys(s).map(x=>hnum(s[x])).filter(v=>v>0);const avg=nums.length?nums.reduce((a,v)=>a+v,0)/nums.length:0;
     const ha=nums.reduce((a,v)=>a+v,0)+avg*Object.keys(s).filter(x=>x<d&&s[x]==='スミ').length;
     const dm=(DATA.done||{})[j.caseKey]?.[p.part]||{};const dnB=typeof dm==='number'?dm:Object.keys(dm).filter(x=>x<d).reduce((a,x)=>a+dm[x],0);
@@ -773,7 +773,7 @@ function doneSoFar(j){const G=(j.part||'').split('｜');const base='@'+G[0]+(G[1
 function goalRemain(j){const q=hnum(String(j.qty||(caseBy(j.caseKey)||{}).qty||'').replace(/,/g,''));if(!q)return 0;return Math.max(0,q*(j.nparts||1)-doneSoFar(j));}
 function sheetHours(j){const c=caseBy(j.caseKey);if(!c||!c.parts)return 0;const d=ymd(j.startAt),G=(j.part||'').split('｜');let parts=[];
   if(G[0]==='貼り'){const subs=(G[1]||'').split('・');parts=c.parts.filter(p=>subs.includes(p.part));}else parts=c.parts.filter(p=>grpOf(p.part,p.work,p.group)===G[0]);
-  const hs=parts.map(p=>hnum((p.sched||{})[d])).filter(v=>v>0);if(!hs.length)return 0;return hs.every(v=>v===hs[0])&&parts.length>1?hs[0]:hs.reduce((a,v)=>a+v,0);}   // 部品まとめで同じ時間が並ぶときは1つ分
+  const hs=parts.map(p=>hnum((p.sched||{})[d])||+((p.done_h||{})[d]||0)).filter(v=>v>0);if(!hs.length)return 0;return hs.every(v=>v===hs[0])&&parts.length>1?hs[0]:hs.reduce((a,v)=>a+v,0);}   // 部品まとめで同じ時間が並ぶときは1つ分
 function pace(j){if(!j.part||j.caseKey==='（案件以外）')return null;const nNow=Math.max(1,curW(j).length);const lot=hnum(String(j.qty||'').replace(/,/g,''));
   if(j.goal&&j.goal.rate>0){const rate=j.goal.rate*nNow/Math.max(1,j.goal.n0||nNow);const total=Math.max(0,(j.goal.qty||0)-(j.pre||0));if(!total)return null;
     return {total,eff:total/rate,rate,auto:j.goal.qty,lot,src:'指示',by:j.goal.by||'',mode:j.goal.mode,val:j.goal.val};}
