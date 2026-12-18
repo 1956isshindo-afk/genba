@@ -463,7 +463,7 @@ const V={}, B={};
 /* ----- ホーム ----- */
 const ROLES={'':'すべて使う','att':'勤怠専用（入口に置く端末）','work':'作業用（出退勤を出さない）'};
 const isLead=()=>role()==='lead'||(ADMIN&&typeof admOk==='function'&&admOk());
-const APP_VER='12/14 19:15',APP_BUILD=202612141915;   // 画面の一番下に表示（どの版で開いているか確認用）
+const APP_VER='12/18 19:05',APP_BUILD=202612181905;   // 画面の一番下に表示（どの版で開いているか確認用）
 const role=()=>S.role!==undefined&&S.role!==null?S.role:(REAL_ADMIN?'':'work');   // スタッフの端末は、決めていなければ「作業用」
 function roleFoot(){return `<button class="btn block" id="hardUp" style="margin-top:10px">🔄 アプリを最新にする</button><p class="note" style="margin:4px 0 0;text-align:center;font-size:11px">アプリの版：${APP_VER}</p><p class="note" style="margin-top:6px;text-align:center"><a href="#" id="roleBtn" style="color:inherit">この端末の役割：${esc(ROLES[role()]||ROLES[''])} ▸</a></p>`;}
 function roleSheet(){const m=sheet(`<h2 style="margin-top:0">この端末の役割</h2><p class="note">端末ごとに決めます。まちがって押すのを防ぐための設定です。</p>
@@ -569,7 +569,7 @@ V.nippo=()=>{
 function unionLen(ints,s0,e0){const a=ints.map(([x,y])=>[Math.max(s0,x),Math.min(e0,y)]).filter(([x,y])=>y>x).sort((p,q)=>p[0]-q[0]);
   let t=0,cs=null,ce=null;for(const [x,y] of a){if(cs===null){cs=x;ce=y;}else if(x<=ce){ce=Math.max(ce,y);}else{t+=ce-cs;cs=x;ce=y;}}if(cs!==null)t+=ce-cs;return t;}
 function brkInts(s0,e0){const out=[];for(let d=new Date(ymd(s0)+'T00:00:00').getTime();d<=e0;d+=86400000){const ds=ymd(d);
-  (cfg('breaks')||[]).forEach(b=>{const [x,y]=String(b).split('-');if(!x||!y)return;const w1=new Date(ds+'T'+x+':00').getTime(),w2=new Date(ds+'T'+y+':00').getTime();if(w2>w1)out.push([w1,w2]);});}return out;}
+  (cfg('breaks')||[]).forEach(b=>{const [x,y]=String(b).split('-');if(!x||!y)return;const w1=new Date(ds+'T'+x+':00').getTime(),w2=new Date(ds+'T'+y+':00').getTime();if(w2>w1&&w1>=s0&&w2<=e0)out.push([w1,w2]);});}return out;} // 休憩時間をまるごとまたぐ記録だけ引く（11:30〜12:30のような記録はそのまま作業時間）
 const pzInts=(j,n)=>(j.pz||[]).concat(j.pauseStart?[[j.pauseStart,n]]:[]);
 const extraPause=j=>Math.max(0,(j.pausedMs||0)-(j.pz||[]).reduce((a,p)=>a+Math.max(0,p[1]-p[0]),0)); // 区間の記録がない中断（あとから入力など）＝休憩以外の中断
 const pzNet=(j,n)=>Math.max(0,unionLen(brkInts(j.startAt,n).concat(pzInts(j,n)),j.startAt,n)-unionLen(brkInts(j.startAt,n),j.startAt,n))+extraPause(j);
@@ -731,7 +731,7 @@ B.nippo=()=>{
     const t=ymd(Date.now());const m=sheet(`<h2 style="margin:0 0 4px">あとから入力</h2><p class="note" style="margin-top:0">完了を押し忘れた作業などを、時刻を指定して記録します。</p>
      <label class="f">日付</label><input type="date" id="lD" value="${t}" max="${t}">
      <div class="chips c2"><div><span class="lbl">開始</span><input type="time" id="lS"></div><div><span class="lbl">終了</span><input type="time" id="lE"></div></div>
-     <label class="f">休憩以外で中断していた時間（分・任意）</label><p class="note" style="margin:0">昼休憩は自動で引くので入れなくてOK</p><input type="number" inputmode="numeric" id="lP" value="0" min="0">
+     <label class="f">休憩以外で中断していた時間（分・任意）</label><p class="note" style="margin:0">12時〜13時をまるごとまたぐ記録だけ、昼休憩1時間を自動で引きます</p><input type="number" inputmode="numeric" id="lP" value="0" min="0">
      <button class="btn fill big block" id="lOk">次へ（数を入れる）</button><button class="btn block" id="lNo">やめる</button>`);
     m.querySelector('#lNo').onclick=()=>m.remove();
     m.querySelector('#lOk').onclick=()=>{const d=m.querySelector('#lD').value,a=m.querySelector('#lS').value,b=m.querySelector('#lE').value;
