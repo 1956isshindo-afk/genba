@@ -139,7 +139,7 @@ const cartons=()=>{const c=cfg('cartons');return c&&c.length?c:CARTONS;};
 const OTHER_WORK = ['段取り','清掃・片付け','材料準備','打合せ','サンプル','その他'];
 const TOKENS = {QQKIND:'種別',QQRID:'記録ID',QQDATE:'日付',QQNAME:'入力者',QQCASE:'案件',QQPART:'部品・工程',QQWORKERS:'作業者',
   QQNUM:'人数',QQSTART:'開始',QQEND:'終了',QQWORK:'作業分',QQPAUSE:'中断分',QQADJ:'応援・中抜け',QQMH:'人時',QQGOOD:'数量',
-  QQBAD:'不足・不良',QQPLAN:'予定',QQMEMO:'メモ'};
+  QQBAD:'不足・不良',QQPLAN:'予定',QQSEND:'送信者',QQDEV:'端末',QQMEMO:'メモ'};
 
 /* ---------- 保存 ---------- */
 const KEY='isshindo_field_v2';
@@ -336,7 +336,7 @@ function samePack(y,x){return y.src==='設計'&&x.src==='設計'&&(y.caseKey||y.
 function packArrived(r){if(r.QQKIND!=='梱包')return false;return (BOARD.packs||[]).some(y=>y.src==='設計'&&y.caseKey===r.QQCASE&&r.QQPART&&r.QQPART.startsWith(y.size+'｜'+y.ct+'｜')&&String(y.d||'').slice(0,10)>=String(r.QQDATE||''));}
 function missing(){const t=gotTime();if(!t||!BOARD.got)return [];const got=new Set(BOARD.got);return (S.sentLog||[]).filter(r=>!r._ok&&r._sent<t-10*60000&&!got.has(r.QQRID)&&!packArrived(r)&&r.QQKIND!=='テスト');}
 const waiting=()=>{const ms=new Set(missing().map(r=>r.QQRID));return (S.sentLog||[]).filter(r=>!r._ok&&!ms.has(r.QQRID));};
-function queue(rec){if(rec.QQRID)S.unsent=S.unsent.filter(x=>x.QQRID!==rec.QQRID);rec.QQRID=rec.QQRID||rid();rec.QQNAME=rec.QQNAME||rec.QQWORKERS||'';rec._t=Date.now();S.unsent.push(rec);save();return rec;}
+function queue(rec){if(rec.QQRID)S.unsent=S.unsent.filter(x=>x.QQRID!==rec.QQRID);rec.QQRID=rec.QQRID||rid();rec.QQNAME=rec.QQNAME||rec.QQWORKERS||'';if(!rec.QQDEV&&S.devName)rec.QQDEV=S.devName;rec._t=Date.now();S.unsent.push(rec);save();return rec;}
 function sendSheet(rec,title){
   const u=formsUrl(rec);
   const hk=HK[KIND_HK[rec.QQKIND]]||HK.done;if(rec.QQKIND==='改善提案')setTimeout(()=>confetti(36),150);
@@ -463,7 +463,7 @@ const V={}, B={};
 /* ----- ホーム ----- */
 const ROLES={'':'すべて使う','att':'勤怠専用（入口に置く端末）','work':'作業用（出退勤を出さない）'};
 const isLead=()=>role()==='lead'||(ADMIN&&typeof admOk==='function'&&admOk());
-const APP_VER='12/18 19:05',APP_BUILD=202612181905;   // 画面の一番下に表示（どの版で開いているか確認用）
+const APP_VER='12/19 17:00',APP_BUILD=202612191700;   // 画面の一番下に表示（どの版で開いているか確認用）
 const role=()=>S.role!==undefined&&S.role!==null?S.role:(REAL_ADMIN?'':'work');   // スタッフの端末は、決めていなければ「作業用」
 function roleFoot(){return `<button class="btn block" id="hardUp" style="margin-top:10px">🔄 アプリを最新にする</button><p class="note" style="margin:4px 0 0;text-align:center;font-size:11px">アプリの版：${APP_VER}</p><p class="note" style="margin-top:6px;text-align:center"><a href="#" id="roleBtn" style="color:inherit">この端末の役割：${esc(ROLES[role()]||ROLES[''])} ▸</a></p>`;}
 function roleSheet(){const m=sheet(`<h2 style="margin-top:0">この端末の役割</h2><p class="note">端末ごとに決めます。まちがって押すのを防ぐための設定です。</p>
@@ -847,7 +847,7 @@ function pzMemo(j,end){const out=[];const t={};(j.pzr||[]).forEach(([r,ms])=>{co
   return out;}
 function finishJob(j0,endAt){const j=JSON.parse(JSON.stringify(j0));
   let end=endAt||Date.now(), wm=work(j,end); const n=j.workers.length; let adj=[];const wl=()=>{if(!(j.wlog||[]).length)return;const d=Math.round(personMin(j,end)-wm/60000*n);adj=d?[{k:d>0?'+':'-',n:1,m:Math.abs(d)}]:[];};wl();
-  const MEMO=['段取り替えあり','材料待ち','機械不調','手直しあり','応援あり'];let memos=[];
+  const MEMO=['段取り替えあり','材料待ち','機械不調','手直しあり','応援あり'];let memos=[];let SND=(S.lastSender&&cfg('staff').includes(S.lastSender))?S.lastSender:(j.workers[0]||'');const sndC=[...new Set([SND].concat(j.workers))].filter(Boolean);
   const m=sheet(`<h2 style="margin:0 0 8px">${j.partial?'作業を途中で終了':'作業を完了'}</h2>${j.partial?`<p class="note" style="margin:0 0 8px">理由：${esc(j.stopReason||'')}。できたところまでの数を入れてください。</p>`:''}
    <div class="kv"><div>案件</div><div>${esc(j.item)}${jobMeta(j)?`<div class="note">${jobMeta(j)}</div>`:''}</div><div>部品</div><div>${esc(j.part)}</div><div>作業者</div><div>${esc(j.workers.join('・'))}（${n}人）</div>
    <div>時間</div><div id="mTm"></div><div>人時</div><div><b id="mMH"></b></div></div>${/^貼り｜/.test(j.part)?`<label class="f">貼り方</label><div class="chips">${cfg('hariMethods').map(x=>`<div class="chip ${j.part.split('｜')[2]===x?'on':''}" data-fm="${esc(x)}">${esc(x)}</div>`).join('')}</div><p class="note" style="margin:4px 0 0">途中で変えたときは、長くやった方を選んで「数のメモ」に「途中から○○」と書いてください。</p>`:''}<div id="mPace"></div>
@@ -860,6 +860,7 @@ function finishJob(j0,endAt){const j=JSON.parse(JSON.stringify(j0));
    <p id="mQErr" style="display:none;color:#c0392b;font-weight:900;margin:6px 0 0"></p>${j.pre?`<p class="note" style="color:var(--ink)">記録を始める前の ${j.pre}個 も含めた、今日できた合計を入れてね。</p>`:''}
 
    <details style="margin-top:12px"><summary class="note" style="font-size:15px">メモを書く（任意）</summary><input id="mMemo" placeholder="例：糊の乾き待ちで30分止まった" style="margin-top:8px"></details>
+   <label class="f">送信する人（違うときだけタップ）</label><div class="chips" id="mSnd">${sndC.map(x=>`<div class="chip ${x===SND?'on':''}" data-snd="${esc(x)}">${esc(x)}</div>`).join('')}<div class="chip" data-snd="__other">ほかの人</div></div><select id="mSndO" style="display:none;margin-top:6px"><option value="">選んでください</option>${cfg('staff').map(x=>`<option>${esc(x)}</option>`).join('')}</select>
    <button class="btn fill big block" id="mOk">記録して送る</button><button class="btn block" id="mNo">作業に戻る</button>`);
   let ak='+',an=1,am=30;const ppSet=(bases,mat)=>{const G=j.part.split('｜');const a=bases.map(x=>mat&&x!=='全体'?x+'('+mat+')':x);j.part=G[0]+'｜'+G[1]+(a.length?'｜'+a.join('・'):'');j.nparts=a.length||1;
     const keep={};m.querySelectorAll('#mQF input').forEach(e=>keep[e.id]=e.value);const box=m.querySelector('#mPP');if(box){box.innerHTML=ppChips(j);bindPP();}m.querySelector('#mQF').innerHTML=qtyFields(j);};
@@ -873,6 +874,7 @@ function finishJob(j0,endAt){const j=JSON.parse(JSON.stringify(j0));
   m.querySelector('#mMH').textContent=mh()+' 人時';m.querySelector('#mTm').innerHTML=`${hm(j.startAt)}〜${hm(end)}／実作業 <b>${r1(wm/60000)}分</b>`;};
   const setEnd=(e)=>{if(e<=j.startAt){toast('開始より前です');return false;}end=e;j.fixEnd=e!==(endAt||Date.now());wm=work(j,end);wl();upd();return true;};
   m.querySelectorAll('[data-et]').forEach(x=>x.onclick=()=>{const b=endAt||Date.now();if(setEnd(b-(+x.dataset.et)*60000)){m.querySelectorAll('[data-et]').forEach(y=>y.classList.toggle('on',y===x));const me=m.querySelector('#mEnd');if(me)me.value=+x.dataset.et?hm(end):'';}});
+  m.querySelectorAll('[data-snd]').forEach(x=>x.onclick=()=>{m.querySelectorAll('[data-snd]').forEach(y=>y.classList.remove('on'));x.classList.add('on');const o=m.querySelector('#mSndO');if(x.dataset.snd==='__other'){o.style.display='block';SND=o.value||'';}else{o.style.display='none';SND=x.dataset.snd;}});{const o=m.querySelector('#mSndO');if(o)o.onchange=()=>{SND=o.value;};}
   const qm=m.querySelector('#mQMemo');if(qm&&!j.late)qm.addEventListener('change',()=>{const r=qm.value.match(/(\d{1,2})\s*(?:時|:|：)\s*(\d{1,2})?\s*分?\s*(?:に)?(?:終|おわ|まで)/);if(!r)return;const v=String(+r[1]).padStart(2,'0')+':'+String(+(r[2]||0)).padStart(2,'0');const e=new Date(ymd(j.startAt)+'T'+v+':00').getTime();if(e>j.startAt&&e<(endAt||Date.now())){const me=m.querySelector('#mEnd');if(me){me.value=v;me.onchange();toast('終わった時刻を '+v+' にしました');}}});
   const me=m.querySelector('#mEnd');if(me)me.onchange=()=>{m.querySelectorAll('[data-et]').forEach(y=>y.classList.remove('on'));if(!me.value){end=endAt||Date.now();j.fixEnd=false;const z=m.querySelector('[data-et="0"]');if(z)z.classList.add('on');}else{const e=new Date(ymd(j.startAt)+'T'+me.value+':00').getTime();if(e<=j.startAt){toast('開始より前です');me.value='';return;}end=e;j.fixEnd=true;}
     wm=work(j,end);wl();upd();};
@@ -892,7 +894,8 @@ function finishJob(j0,endAt){const j=JSON.parse(JSON.stringify(j0));
     if(qs.some(e=>+e.value===0)&&!qm){er.style.display='block';er.textContent='⚠ 0個のときは、数のメモに理由を書いてください。';m.querySelector('#mQMemo').focus();return;}
     if(j.late)wm=work(j,end);wl();
     const tv=mT&&mT.value!==''?mT.value:'';memos=memos.concat(tv?['ロット累計'+tv+(qHand?'・今回の数を手入力':'')]:[]).concat(j.todayH>0?['今日の予定'+j.todayH+'h（現場入力）']:[]).concat(qm?['数メモ:'+qm]:[]);
-    const rec=queue({QQKIND:'作業日報',QQDATE:ymd(j.startAt),QQCASE:j.caseKey,QQPART:j.part,QQWORKERS:j.workers.join('・'),QQNUM:n,
+    if(SND)S.lastSender=SND;
+    const rec=queue({QQKIND:'作業日報',QQSEND:SND,QQDATE:ymd(j.startAt),QQCASE:j.caseKey,QQPART:j.part,QQWORKERS:j.workers.join('・'),QQNUM:n,
       QQSTART:hm(j.startAt),QQEND:hm(end),QQWORK:r1(wm/60000),QQPAUSE:r1(pzNet(j,end)/60000),
       QQADJ:(j.wlog||[]).length?'人の入れ替え '+[(j.workers0||j.workers).length+'人'].concat(j.wlog.map(x=>`${hm(x.t)}→${x.w.length}人`)).join(' '):adj.map(x=>`${x.k==='+'?'応援':'中抜け'}${x.n}人×${x.m}分`).join('・'),QQMH:mh(),
       QQGOOD:(j._good=qtyValue(j,m)),QQBAD:m.querySelector('#mBad')?(m.querySelector('#mBad').value.trim()||'0'):'',QQPLAN:j.plan||'',
@@ -1661,7 +1664,7 @@ V.settings=()=>{if(!ADMIN){view='home';return V.home();}const t=ui.tab||'staff';
  const head=ADMIN?pv+(dk.length?`<div class="card" style="border:2px solid var(--main)"><b>まだこの端末だけの変更があります</b><p class="note" style="margin:4px 0 8px">名前・工程・機械・カートンなどを全員の端末に反映します。</p><button class="btn fill big block" id="pubConf">全員に反映する</button><a href="#" id="dropConf" class="note">変更を取り消す</a></div>`
    :`<p class="note" style="margin:0 0 10px">管理者モード：ここで変えた設定は「全員に反映する」で全端末に配られます。${CONF.updated?'最終反映 '+esc(CONF.updated):''}</p>`)
    :ADMIN===null?`<p class="note">確認中…</p>`:`<div class="card"><b>🔒 設定は管理者（社長）が変更します</b><p class="note" style="margin:4px 0 0">ここでは見るだけです。${CONF.updated?'最終反映 '+esc(CONF.updated):''}</p></div>`;
- return bar('設定','home')+`<div class="wrap">${head}${ADMIN?adminCard():''}<div class="card" style="padding:12px 14px"><div class="note">この端末の名前（いまの現場に表示）</div><div class="addrow"><input id="devName" value="${esc(S.devName||'')}" placeholder="例：貼りラインiPad"><button class="btn fill sm" id="devSave">保存</button></div></div><div class="seg" style="font-size:13px;white-space:nowrap">${tabs.map(([k,l])=>`<div class="${t===k?'on':''}" data-tab="${k}">${l}</div>`).join('')}</div><div class="${lock?'ro':''}">${body}</div>
+ return bar('設定','home')+`<div class="wrap">${head}${ADMIN?adminCard():''}<div class="card" style="padding:12px 14px"><div class="note">この端末の名前（いまの現場に表示・送る記録にも「端末」として付きます）</div><div class="addrow"><input id="devName" value="${esc(S.devName||'')}" placeholder="例：貼りラインiPad"><button class="btn fill sm" id="devSave">保存</button></div></div><div class="seg" style="font-size:13px;white-space:nowrap">${tabs.map(([k,l])=>`<div class="${t===k?'on':''}" data-tab="${k}">${l}</div>`).join('')}</div><div class="${lock?'ro':''}">${body}</div>
   </div>`;};
 B.settings=()=>{const after=()=>{save();render();};bindAdminCard();
   const dr=$('#devReset');if(dr)dr.onclick=()=>confirmSheet('この端末に残っている記録（作業中・未送信・出退勤・メンテ・写真・重量・送信の控え・今月の件数）を消します。設定と合言葉はそのままです。元に戻せません。消しますか？','消す',()=>{
